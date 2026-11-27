@@ -1,0 +1,41 @@
+{
+  "_hinweis": "Beispieldaten für den Demomodus (ohne Nextcloud-Freigabe). Datumsangaben sind relativ zu heute: @0 = heute, @+3 = in drei Tagen.",
+
+  "ereignisse.json": [
+    { "id": "d1", "titel": "Zahnarzt Beispieldorf", "vonDatum": "@0", "bisDatum": "@0", "ganztags": false, "vonZeit": "09:00", "bisZeit": "10:00", "updatedAt": "2026-01-01T00:00:00.000Z" },
+    { "id": "d2", "titel": "Sitzung Gemeinde", "vonDatum": "@0", "bisDatum": "@0", "ganztags": false, "vonZeit": "14:00", "bisZeit": "15:30", "updatedAt": "2026-01-01T00:00:00.000Z" },
+    { "id": "d3", "titel": "Anna & Beat da", "vonDatum": "@+1", "bisDatum": "@+5", "ganztags": true, "farbe": "rot", "updatedAt": "2026-01-01T00:00:00.000Z" },
+    { "id": "d4", "titel": "Ferien mit Clara, Deborah", "vonDatum": "@+3", "bisDatum": "@+12", "ganztags": true, "farbe": "rot", "updatedAt": "2026-01-01T00:00:00.000Z" },
+    { "id": "d5", "titel": "Holz aufschichten", "vonDatum": "@+2", "bisDatum": "@+2", "ganztags": false, "vonZeit": "10:00", "bisZeit": "12:00", "notiz": "Anhänger mitnehmen", "updatedAt": "2026-01-01T00:00:00.000Z" },
+    { "id": "d6", "titel": "Kaminfeger", "vonDatum": "@+8", "bisDatum": "@+8", "ganztags": false, "vonZeit": "08:00", "bisZeit": "09:00", "updatedAt": "2026-01-01T00:00:00.000Z" },
+    { "id": "d7", "titel": "Terrasse planieren", "vonDatum": "@+15", "bisDatum": "@+19", "ganztags": true, "farbe": "braun", "updatedAt": "2026-01-01T00:00:00.000Z" }
+  ],
+
+  "konfiguration.json": [
+    { "id": "namen", "werte": ["Anna", "Beat", "Clara", "Deborah"], "updatedAt": "2026-01-01T00:00:00.000Z" },
+    { "id": "projektStatus", "werte": ["offen", "läuft", "erledigt"], "updatedAt": "2026-01-01T00:00:00.000Z" }
+  ],
+
+  "einkaufsliste.json": [
+    { "id": "e1", "text": "Milch", "erledigt": false, "reihenfolge": 0, "updatedAt": "2026-01-01T00:00:00.000Z" },
+    { "id": "e2", "text": "Brot", "erledigt": false, "reihenfolge": 1, "angepinnterName": "Anna", "updatedAt": "2026-01-01T00:00:00.000Z" },
+    { "id": "e3", "text": "Kaffee", "erledigt": false, "reihenfolge": 2, "updatedAt": "2026-01-01T00:00:00.000Z" },
+    { "id": "e4", "text": "Butter", "erledigt": true, "reihenfolge": 3, "updatedAt": "2026-01-01T00:00:00.000Z" }
+  ],
+
+  "menuplan.json": [
+    { "id": "@+1", "kuechenchef": "Anna", "zmittag": "Suppe", "znacht": "Raclette", "updatedAt": "2026-01-01T00:00:00.000Z" }
+  ],
+
+  "notizen.json": [
+    { "id": "n1", "text": "Schlüssel liegt im Milchkasten.", "name": "Beat", "reihenfolge": 0, "updatedAt": "2026-01-01T00:00:00.000Z" }
+  ],
+
+  "adressen.json": [
+    { "id": "a1", "bezeichnung": "Kaminfeger", "name": "Muster", "vorname": "Hans", "ort": "Beispieldorf", "tel": "079 000 00 00", "updatedAt": "2026-01-01T00:00:00.000Z" }
+  ],
+
+  "projekte.json": [
+    { "id": "p1", "titel": "Terrasse planieren", "status": "offen", "reihenfolge": 0, "startDatum": "@+15", "endDatum": "@+19", "updatedAt": "2026-01-01T00:00:00.000Z" }
+  ]
+}

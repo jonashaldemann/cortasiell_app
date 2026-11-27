@@ -1,11 +1,11 @@
-const CACHE_NAME = "cortasiell-einkaufsliste-v4";
+const CACHE_NAME = "cortasiell-einkaufsliste-v5";
 
 const FILES_TO_CACHE = [
     "./",
     "./index.html",
     "./style.css",
     "./einkaufsliste.js",
-    "./firebase-config.js",
+    "../shared/speicher.js",
     "./manifest.json",
     "./icons/icon-192.png",
     "./icons/icon-512.png",

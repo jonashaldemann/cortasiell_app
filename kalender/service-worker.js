@@ -1,11 +1,11 @@
-const CACHE_NAME = "cortasiell-kalender-v7";
+const CACHE_NAME = "cortasiell-kalender-v8";
 
 const FILES_TO_CACHE = [
     "./",
     "./index.html",
     "./style.css",
     "./calendar.js",
-    "./firebase-config.js",
+    "../shared/speicher.js",
     "./manifest.json",
     "./icons/icon-192.png",
     "./icons/icon-512.png",

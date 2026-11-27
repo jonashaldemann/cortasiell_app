@@ -1,45 +1,32 @@
-import { db } from "./firebase-config.js";
 import {
-    collection,
-    deleteDoc,
-    deleteField,
-    doc,
-    documentId,
-    endAt,
-    onSnapshot,
-    orderBy,
-    query,
-    serverTimestamp,
-    setDoc,
-    startAt,
-    writeBatch
-} from "https://www.gstatic.com/firebasejs/10.13.2/firebase-firestore.js";
+    liste,
+    zustandText
+} from "../shared/speicher.js";
 import {
     bekannteNamenAbonnieren,
     namenAusText,
     namenEntfernen,
     namenHinzufuegen,
-    namensKandidaten,
-    normalisieren
+    namensKandidaten
 } from "../shared/namen.js";
 
 // ============================================================
 // Kalender im Stil der Apple-Kalender-App: Tag / Woche / Monat,
 // blättern, Ereignis antippen zum Bearbeiten, ziehen zum Verschieben.
 //
-// Datenmodell
-// - ereignisse/{id}: { titel, vonDatum, bisDatum, ganztags, vonZeit,
-//   bisZeit, notiz, farbe, erstelltAm }
-//   vonZeit/bisZeit sind "HH:MM" und nur bei ganztags === false gesetzt.
-//   Mehrtägige Ereignisse: vonDatum < bisDatum (beide inklusive).
-//   Ereignisse mit projektId stammen aus dem Projekte-Modul und werden
-//   hier bewusst NICHT mehr angezeigt (siehe Entscheid im Branch).
-// - tage/{YYYY-MM-DD}: { personen: string[], aktivitaet: string }
-//   "personen" wird nicht mehr von Hand gepflegt, sondern aus den
-//   Ereignistiteln abgeleitet (siehe personenSynchronisieren) – damit
-//   Menüplan und Einkaufsliste unverändert weiterfunktionieren.
-//   "aktivitaet" ist die alte Tagesnotiz; sie wird als ganztägiges
-//   Ereignis angezeigt und bleibt bearbeitbar, damit nichts verloren geht.
+// Daten: ereignisse.json auf Nextcloud (siehe shared/speicher.js).
+// Ein Eintrag:
+//   { id, titel, vonDatum, bisDatum, ganztags, vonZeit, bisZeit,
+//     notiz, farbe, updatedAt }
+// vonZeit/bisZeit sind "HH:MM" und nur bei ganztags === false gesetzt,
+// mehrtaegige Ereignisse haben vonDatum < bisDatum (beide inklusive).
+// Eintraege mit projektId stammen aus dem Projekte-Modul und werden
+// hier bewusst nicht angezeigt.
+//
+// Personen werden NICHT mehr gespeichert, sondern bei Bedarf aus den
+// Ereignistiteln erkannt (shared/namen.js). Menueplan und
+// Einkaufsliste lesen dieselbe Datei und erkennen sie genauso - es gibt
+// also keine abgeleiteten Daten mehr, die auseinanderlaufen koennten.
 // ============================================================
 
 const WOCHENTAGE_KURZ = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
@@ -78,16 +65,11 @@ let anker = new Date(heute);    // Datum, das die angezeigte Periode bestimmt
 let gewaehlterTag = datumZuId(heute);
 
 let ereignisseRoh = [];
-let tageDaten = {};
 let gelernteNamen = [];
 
-let ereignisseDa = false;
-let tageDa = false;
-let namenDa = false;
-let migrationGelaufen = false;
-let syncTimer = null;
+let ereignisSammlung = null;
 
-let buehneEl, periodeEl, segmentEl;
+let buehneEl, periodeEl, segmentEl, statusEl;
 
 // ============================================================
 // Datum- und Zeit-Helfer
@@ -192,6 +174,7 @@ function init() {
     buehneEl = document.getElementById("kalBuehne");
     periodeEl = document.getElementById("kalPeriode");
     segmentEl = document.getElementById("kalSegment");
+    statusEl = document.getElementById("kalStatus");
 
     ansicht = localStorage.getItem("kalenderAnsicht") || (istHandy() ? "tag" : "woche");
 
@@ -229,58 +212,40 @@ function init() {
 
 function abonniereDaten() {
 
-    onSnapshot(collection(db, "ereignisse"), snapshot => {
+    ereignisSammlung = liste("ereignisse");
 
-        ereignisseRoh = snapshot.docs.map(d => ({ id: d.id, ...d.data() }));
-        ereignisseDa = true;
-        datenGeaendert();
-
-    }, fehler => fehlerMelden("Ereignisse konnten nicht geladen werden", fehler));
-
-    const vonId = datumZuId(tagePlus(heute, -365));
-    const bisId = datumZuId(tagePlus(heute, 730));
-
-    onSnapshot(
-        query(collection(db, "tage"), orderBy(documentId()), startAt(vonId), endAt(bisId)),
-        snapshot => {
-
-            tageDaten = {};
-            snapshot.forEach(d => { tageDaten[d.id] = d.data(); });
-            tageDa = true;
-            datenGeaendert();
-
-        },
-        fehler => fehlerMelden("Tagesdaten konnten nicht geladen werden", fehler)
-    );
-
-    bekannteNamenAbonnieren(db, namen => {
-        gelerntenNamenSetzen(namen);
-        namenDa = true;
+    ereignisSammlung.beiAenderung((eintraege, zustand) => {
+        ereignisseRoh = eintraege;
+        statusAnzeigen(zustand);
         datenGeaendert();
     });
 
+    bekannteNamenAbonnieren(namen => {
+        gelernteNamen = [...namen].sort((a, b) => a.localeCompare(b, "de"));
+        datenGeaendert();
+    });
+
+    ereignisSammlung.start();
+
 }
 
-function gelerntenNamenSetzen(namen) {
-    gelernteNamen = [...namen].sort((a, b) => a.localeCompare(b, "de"));
-}
-
-// Namen, gegen die erkannt wird: die gelernte Liste plus alles, was in
-// den bestehenden Tageseinträgen schon als Person steht (damit die alten
-// Daten sofort erkannt werden, noch bevor sie gelernt wurden).
+// Die Namen, gegen die erkannt wird. Frueher kam hier noch zusammen, was
+// in den Tageseintraegen stand - seit dem Umzug auf Nextcloud ist die
+// gelernte Liste die einzige Quelle.
 function erkennungsNamen() {
+    return gelernteNamen;
+}
 
-    const ausTagen = new Set();
+function statusAnzeigen(zustand) {
 
-    Object.values(tageDaten).forEach(tag => {
-        (tag.personen || []).forEach(name => {
-            if (typeof name === "string" && name.trim()) {
-                ausTagen.add(name.trim());
-            }
-        });
-    });
+    if (!statusEl) {
+        return;
+    }
 
-    return [...new Set([...gelernteNamen, ...ausTagen])];
+    const text = zustandText(zustand);
+
+    statusEl.textContent = text;
+    statusEl.classList.toggle("warnung", zustand === "fehler" || zustand === "offline");
 
 }
 
@@ -288,41 +253,6 @@ function datenGeaendert() {
 
     render();
     overlaysAktualisieren();
-
-    if (!ereignisseDa || !tageDa || !namenDa) {
-        return;
-    }
-
-    clearTimeout(syncTimer);
-    syncTimer = setTimeout(hintergrundAbgleich, 700);
-
-}
-
-async function hintergrundAbgleich() {
-
-    try {
-
-        if (!migrationGelaufen) {
-
-            migrationGelaufen = true;
-
-            // Wurden alte Personen-Balken zu Ereignissen gemacht, kommt
-            // gleich ein neuer Snapshot - dann hier abbrechen, sonst
-            // wuerde der Abgleich auf dem alten Stand die eben
-            // uebernommenen Tage faelschlich leeren.
-            if (await altePersonenUebernehmen() > 0) {
-                return;
-            }
-
-        }
-
-        await personenSynchronisieren();
-
-    } catch (fehler) {
-
-        fehlerMelden("Personen konnten nicht abgeglichen werden", fehler);
-
-    }
 
 }
 
@@ -380,8 +310,7 @@ function normalisiert(roh) {
         ganztags,
         vonMin,
         bisMin: Math.max(bisMinRoh, vonMin + 5),
-        farbe: FARBEN.some(f => f.id === roh.farbe) ? roh.farbe : null,
-        quelle: roh.quelle || "ereignis"
+        farbe: FARBEN.some(f => f.id === roh.farbe) ? roh.farbe : null
     };
 
 }
@@ -403,25 +332,6 @@ function alleEreignisse() {
         if (e) {
             liste.push(e);
         }
-
-    });
-
-    Object.entries(tageDaten).forEach(([tagId, daten]) => {
-
-        const text = String(daten.aktivitaet || "").trim();
-
-        if (!text) {
-            return;
-        }
-
-        liste.push(normalisiert({
-            id: "tag:" + tagId,
-            titel: text,
-            vonDatum: tagId,
-            bisDatum: tagId,
-            ganztags: true,
-            quelle: "tagesnotiz"
-        }));
 
     });
 
@@ -1304,9 +1214,7 @@ function aufZeigerAufwaerts(e) {
         return;
     }
 
-    ereignisVerschieben(alt, ziel).catch(fehler =>
-        fehlerMelden("Ereignis konnte nicht verschoben werden", fehler)
-    );
+    ereignisVerschieben(alt, ziel);
 
 }
 
@@ -1502,9 +1410,9 @@ async function aufPersonenKlick(e) {
     try {
 
         if (neu) {
-            await namenHinzufuegen(db, neu.dataset.neu);
+            namenHinzufuegen(neu.dataset.neu);
         } else if (weg && confirm(`"${weg.dataset.weg}" nicht mehr als Person behandeln?`)) {
-            await namenEntfernen(db, weg.dataset.weg);
+            namenEntfernen(weg.dataset.weg);
         }
 
     } catch (fehler) {
@@ -1530,8 +1438,7 @@ function neuesEreignis(vorgabe = {}) {
         ganztags,
         vonMin,
         bisMin: Math.min(1440, vonMin + 60),
-        farbe: null,
-        quelle: "ereignis"
+        farbe: null
     });
 
 }
@@ -1562,7 +1469,7 @@ function editorOeffnen(e) {
 
     const f = editorFelder();
 
-    editorZustand = { id: e.id, quelle: e.quelle, farbe: e.farbe, alterTagId: e.vonId };
+    editorZustand = { id: e.id, farbe: e.farbe };
 
     f.ueberschrift.textContent = e.id ? "Ereignis" : "Neues Ereignis";
     f.titel.value = e.id ? e.titel : "";
@@ -1640,31 +1547,21 @@ async function editorSpeichern() {
         ganztags,
         vonDatum: vonId,
         bisDatum: bisId,
-        notiz: f.notiz.value.trim() || deleteField(),
-        farbe: editorZustand.farbe || deleteField(),
-        vonZeit: ganztags ? deleteField() : vonZeit,
-        bisZeit: ganztags ? deleteField() : bisZeit
+        notiz: f.notiz.value.trim() || undefined,
+        farbe: editorZustand.farbe || undefined,
+        vonZeit: ganztags ? undefined : vonZeit,
+        bisZeit: ganztags ? undefined : bisZeit
     };
 
     try {
 
-        if (!editorZustand.id || editorZustand.quelle === "tagesnotiz") {
+        const bestehend = editorZustand.id
+            ? ereignisseRoh.find(e => e.id === editorZustand.id)
+            : null;
 
-            // Neu – oder eine alte Tagesnotiz, die beim ersten Bearbeiten
-            // zu einem richtigen Ereignis wird.
-            daten.erstelltAm = serverTimestamp();
-            await setDoc(doc(collection(db, "ereignisse")), daten);
-
-            if (editorZustand.quelle === "tagesnotiz") {
-                await setDoc(doc(db, "tage", editorZustand.alterTagId), { aktivitaet: "" }, { merge: true });
-            }
-
-        } else {
-
-            await setDoc(doc(db, "ereignisse", editorZustand.id), daten, { merge: true });
-
-        }
-
+        ereignisSammlung.setzen(bestehend
+            ? { ...bestehend, ...daten }
+            : daten);
         schliesseEditor();
 
     } catch (fehler) {
@@ -1684,12 +1581,7 @@ async function editorLoeschen() {
 
     try {
 
-        if (editorZustand.quelle === "tagesnotiz") {
-            await setDoc(doc(db, "tage", editorZustand.alterTagId), { aktivitaet: "" }, { merge: true });
-        } else {
-            await deleteDoc(doc(db, "ereignisse", editorZustand.id));
-        }
-
+        ereignisSammlung.loeschen(editorZustand.id);
         schliesseEditor();
 
     } catch (fehler) {
@@ -1701,31 +1593,21 @@ async function editorLoeschen() {
 }
 
 // Verschieben/Grösse ändern per Ziehen
-async function ereignisVerschieben(alt, ziel) {
+function ereignisVerschieben(alt, ziel) {
 
-    const daten = {
-        vonDatum: ziel.vonId,
-        bisDatum: ziel.bisId,
-        vonZeit: alt.ganztags ? deleteField() : zeitAusMinuten(ziel.vonMin),
-        bisZeit: alt.ganztags ? deleteField() : zeitAusMinuten(ziel.bisMin)
-    };
+    const bestehend = ereignisseRoh.find(e => e.id === alt.id);
 
-    if (alt.quelle === "tagesnotiz") {
-
-        await setDoc(doc(collection(db, "ereignisse")), {
-            ...daten,
-            titel: alt.titel,
-            ganztags: true,
-            erstelltAm: serverTimestamp()
-        });
-
-        await setDoc(doc(db, "tage", alt.vonId), { aktivitaet: "" }, { merge: true });
-
+    if (!bestehend) {
         return;
-
     }
 
-    await setDoc(doc(db, "ereignisse", alt.id), daten, { merge: true });
+    ereignisSammlung.setzen({
+        ...bestehend,
+        vonDatum: ziel.vonId,
+        bisDatum: ziel.bisId,
+        vonZeit: alt.ganztags ? undefined : zeitAusMinuten(ziel.vonMin),
+        bisZeit: alt.ganztags ? undefined : zeitAusMinuten(ziel.bisMin)
+    });
 
 }
 
@@ -1754,216 +1636,6 @@ function hilfeOeffnen() {
 
 function hilfeSchliessen() {
     document.getElementById("hilfeOverlay").classList.add("hidden");
-}
-
-// ============================================================
-// Personen aus den Ereignistiteln ableiten
-//
-// Menüplan und Einkaufsliste lesen weiterhin tage/{datum}.personen.
-// Dieses Feld wird nicht mehr von Hand gepflegt, sondern hier aus den
-// Ereignistiteln nachgeführt – bewusst nur aus dem Titel, nicht aus der
-// Notiz, damit "Geschenk für Anna kaufen" niemanden anwesend meldet.
-// ============================================================
-
-function syncFenster() {
-    return {
-        vonId: datumZuId(tagePlus(heute, SYNC_VON_TAGE)),
-        bisId: datumZuId(tagePlus(heute, SYNC_BIS_TAGE))
-    };
-}
-
-// Map "YYYY-MM-DD" -> Set(Namen), aus allen Ereignissen im Fenster.
-function namenProTag(vonId, bisId, namen) {
-
-    const karte = new Map();
-
-    alleEreignisse().forEach(e => {
-
-        const treffer = namenAusText(e.titel, namen);
-
-        if (treffer.length === 0) {
-            return;
-        }
-
-        // Auf das Fenster zuschneiden: spaeterer der beiden Anfaenge,
-        // frueheres der beiden Enden.
-        const von = tageZwischen(vonId, e.vonId) > 0 ? e.vonId : vonId;
-        const bis = tageZwischen(e.bisId, bisId) > 0 ? e.bisId : bisId;
-
-        let id = von;
-
-        for (let i = 0; tageZwischen(id, bis) >= 0 && i < 800; i += 1) {
-
-            const menge = karte.get(id) || new Set();
-            treffer.forEach(n => menge.add(n));
-            karte.set(id, menge);
-            id = idPlus(id, 1);
-
-        }
-
-    });
-
-    return karte;
-
-}
-
-async function personenSynchronisieren() {
-
-    const fenster = syncFenster();
-    const vonId = fenster.vonId;
-    const bisId = fenster.bisId;
-    const abgeleitet = namenProTag(vonId, bisId, erkennungsNamen());
-
-    const zuPruefen = new Set(abgeleitet.keys());
-
-    Object.entries(tageDaten).forEach(([id, daten]) => {
-
-        const hatPersonen = (daten.personen || []).length > 0;
-
-        if (hatPersonen && tageZwischen(vonId, id) >= 0 && tageZwischen(id, bisId) >= 0) {
-            zuPruefen.add(id);
-        }
-
-    });
-
-    const sortiert = liste => [...liste].sort((a, b) => a.localeCompare(b, "de"));
-    const aenderungen = [];
-
-    zuPruefen.forEach(id => {
-
-        const neu = sortiert(abgeleitet.get(id) || []);
-        const alt = sortiert(tageDaten[id]?.personen || []);
-
-        if (neu.join(" ") !== alt.join(" ")) {
-            aenderungen.push({ id, personen: neu });
-        }
-
-    });
-
-    if (aenderungen.length === 0) {
-        return;
-    }
-
-    for (let i = 0; i < aenderungen.length; i += 400) {
-
-        const batch = writeBatch(db);
-
-        aenderungen.slice(i, i + 400).forEach(a => {
-            batch.set(doc(db, "tage", a.id), { personen: a.personen }, { merge: true });
-        });
-
-        await batch.commit();
-
-    }
-
-    console.log("Kalender: Personen für " + aenderungen.length + " Tag(e) nachgeführt.");
-
-}
-
-// Einmalige Übernahme der alten, von Hand gesetzten Personen-Balken: jeder
-// zusammenhängende Lauf eines Namens wird zu einem ganztägigen Ereignis.
-// Die Dokument-ID ist aus Name und Startdatum abgeleitet, damit mehrfaches
-// Ausführen (auch aus zwei offenen Tabs) nichts doppelt anlegt.
-async function altePersonenUebernehmen() {
-
-    const fenster = syncFenster();
-    const vonId = fenster.vonId;
-    const bisId = fenster.bisId;
-    const imFenster = id => tageZwischen(vonId, id) >= 0 && tageZwischen(id, bisId) >= 0;
-
-    const ausTagen = new Set();
-
-    Object.entries(tageDaten).forEach(([id, daten]) => {
-
-        if (!imFenster(id)) {
-            return;
-        }
-
-        (daten.personen || []).forEach(name => {
-            if (typeof name === "string" && name.trim()) {
-                ausTagen.add(name.trim());
-            }
-        });
-
-    });
-
-    if (ausTagen.size === 0) {
-        return 0;
-    }
-
-    const nochNichtGelernt = [...ausTagen].filter(n => !gelernteNamen.includes(n));
-
-    if (nochNichtGelernt.length > 0) {
-        await namenHinzufuegen(db, nochNichtGelernt);
-    }
-
-    const abgedeckt = namenProTag(vonId, bisId, [...ausTagen]);
-    const laeufe = [];
-
-    ausTagen.forEach(name => {
-
-        let lauf = null;
-        let id = vonId;
-
-        for (let i = 0; tageZwischen(id, bisId) >= 0 && i < 800; i += 1) {
-
-            const stehtImTag = (tageDaten[id]?.personen || []).includes(name);
-            const schonAlsEreignis = abgedeckt.get(id)?.has(name);
-
-            if (stehtImTag && !schonAlsEreignis) {
-
-                lauf = lauf || { name, vonId: id, bisId: id };
-                lauf.bisId = id;
-
-            } else if (lauf) {
-
-                laeufe.push(lauf);
-                lauf = null;
-
-            }
-
-            id = idPlus(id, 1);
-
-        }
-
-        if (lauf) {
-            laeufe.push(lauf);
-        }
-
-    });
-
-    if (laeufe.length === 0) {
-        return 0;
-    }
-
-    if (laeufe.length > 250) {
-        console.warn("Kalender: unerwartet viele alte Personen-Einträge, Übernahme übersprungen.", laeufe.length);
-        return 0;
-    }
-
-    const batch = writeBatch(db);
-
-    laeufe.forEach(lauf => {
-
-        const schluessel = "p-" + normalisieren(lauf.name).replace(/[^a-z0-9]/g, "") + "-" + lauf.vonId;
-
-        batch.set(doc(db, "ereignisse", schluessel), {
-            titel: lauf.name,
-            vonDatum: lauf.vonId,
-            bisDatum: lauf.bisId,
-            ganztags: true,
-            farbe: PERSONEN_FARBE,
-            erstelltAm: serverTimestamp()
-        }, { merge: true });
-
-    });
-
-    await batch.commit();
-
-    console.log("Kalender: " + laeufe.length + " alte Personen-Einträge als Ereignis übernommen.");
-
-    return laeufe.length;
-
 }
 
 // Offene Dialoge nach einer Datenänderung nachziehen (z.B. frisch

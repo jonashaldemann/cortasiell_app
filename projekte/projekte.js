@@ -1,16 +1,4 @@
-import { db } from "./firebase-config.js";
-import {
-    collection,
-    deleteDoc,
-    deleteField,
-    doc,
-    onSnapshot,
-    orderBy,
-    query,
-    serverTimestamp,
-    setDoc,
-    writeBatch
-} from "https://www.gstatic.com/firebasejs/10.13.2/firebase-firestore.js";
+import { liste, neueId, jetzt } from "../shared/speicher.js";
 import { exportProjektPdf } from "./projekte-pdf.js";
 import { verschiebbarMachen } from "../shared/drag-reorder.js";
 
@@ -133,6 +121,9 @@ function dateiLoeschen(dateiId) {
 }
 
 let projekteDrag;
+let projektSammlung = null;
+let konfigSammlung = null;
+let ereignisSammlung = null;
 
 function init() {
 
@@ -143,30 +134,30 @@ function init() {
         onDrop: projektReihenfolgeGespeichert
     });
 
-    onSnapshot(query(collection(db, "projekte"), orderBy("reihenfolge")), snapshot => {
+    projektSammlung = liste("projekte");
 
-        projekte = snapshot.docs.map(d => ({ id: d.id, ...d.data() }));
+    projektSammlung.beiAenderung(eintraege => {
 
-        // Ein Snapshot-Update, das genau während einer Ziehgeste eintrifft,
-        // würde die Liste per innerHTML ersetzen und damit den Knoten unter
-        // dem Zeiger zerstören - deshalb während des Verschiebens zurück-
-        // stellen; sobald es endet, kommt ohnehin ein weiteres Update.
+        projekte = [...eintraege].sort((a, b) => (a.reihenfolge ?? 0) - (b.reihenfolge ?? 0));
+
+        // Ein Abgleich, der genau während einer Ziehgeste eintrifft, würde
+        // die Liste per innerHTML ersetzen und damit den Knoten unter dem
+        // Zeiger zerstören - deshalb während des Verschiebens zurück-
+        // stellen; danach wird ohnehin neu gezeichnet.
         if (!projekteDrag.istAktiv()) {
             renderListe();
         }
 
-    }, error => {
-
-        console.error("Projekte konnten nicht geladen werden:", error);
-        document.getElementById("projekteListe").innerHTML =
-            `<p class="hinweis-text">⚠️ Projekte konnten nicht geladen werden.</p>`;
-
     });
 
-    onSnapshot(doc(db, "konfiguration", "projektStatus"), snapshot => {
+    konfigSammlung = liste("konfiguration");
 
-        statusOptionen = snapshot.exists() && Array.isArray(snapshot.data().optionen) && snapshot.data().optionen.length
-            ? statusOptionenNormalisieren(snapshot.data().optionen)
+    konfigSammlung.beiAenderung(eintraege => {
+
+        const werte = eintraege.find(e => e.id === "projektStatus")?.werte;
+
+        statusOptionen = Array.isArray(werte) && werte.length
+            ? statusOptionenNormalisieren(werte)
             : STANDARD_STATUS.slice();
 
         if (!projekteDrag.istAktiv()) {
@@ -178,6 +169,12 @@ function init() {
         }
 
     });
+
+    ereignisSammlung = liste("ereignisse");
+
+    projektSammlung.start();
+    konfigSammlung.start();
+    ereignisSammlung.start();
 
 }
 
@@ -271,22 +268,27 @@ function renderProjektKarte(p, istPapierkorb) {
 }
 
 // Verschieben per Griff - siehe shared/drag-reorder.js (Pointer Events statt
-// nativer HTML5-Drag&Drop-API, damit es auch auf dem Handy funktioniert).
-async function projektReihenfolgeGespeichert(neueReihenfolge) {
 
-    const batch = writeBatch(db);
-    neueReihenfolge.forEach((id, i) => {
-        batch.set(doc(db, "projekte", id), { reihenfolge: i }, { merge: true });
-    });
-    await batch.commit();
+// Verschieben per Griff - siehe shared/drag-reorder.js (Pointer Events statt
+// nativer HTML5-Drag&Drop-API, damit es auch auf dem Handy funktioniert).
+function projektReihenfolgeGespeichert(neueReihenfolge) {
+
+    projektSammlung.setzenMehrere(
+        neueReihenfolge
+            .map((id, i) => {
+                const vorhanden = projekte.find(p => p.id === id);
+                return vorhanden ? { ...vorhanden, reihenfolge: i } : null;
+            })
+            .filter(Boolean)
+    );
 
     // Lokalen Cache bis zum nächsten Snapshot schon konsistent halten.
     projekte.sort((a, b) => neueReihenfolge.indexOf(a.id) - neueReihenfolge.indexOf(b.id));
 
 }
 
-async function statusInZeileGeaendert(id, neuerStatus) {
-    await setDoc(doc(db, "projekte", id), { status: neuerStatus }, { merge: true });
+function statusInZeileGeaendert(id, neuerStatus) {
+    projektSammlung.aendern(id, { status: neuerStatus });
 }
 
 // --- Editor ---
@@ -715,7 +717,7 @@ async function projektSpeichern() {
         return;
     }
 
-    const projektId = bearbeitetesProjektId || doc(collection(db, "projekte")).id;
+    const projektId = bearbeitetesProjektId || neueId();
     const bestehendesProjekt = projekte.find(p => p.id === bearbeitetesProjektId);
 
     ausgewaehlteDatei = document.getElementById("inputDatei").files[0] || null;
@@ -751,15 +753,15 @@ async function projektSpeichern() {
         weblinks: weblinksEntwurf
             .filter(w => w.label.trim() !== "" && w.url.trim() !== "")
             .map(({ _uid, ...rest }) => rest),
-        startDatum: startDatum || deleteField(),
-        endDatum: endDatum || deleteField(),
-        verschiebeStart: verschiebeStart || deleteField(),
-        verschiebeEnde: verschiebeStart ? verschiebeEnde : deleteField()
+        startDatum: startDatum || undefined,
+        endDatum: endDatum || undefined,
+        verschiebeStart: verschiebeStart || undefined,
+        verschiebeEnde: verschiebeStart ? verschiebeEnde : undefined
     };
 
     if (!bearbeitetesProjektId) {
         daten.reihenfolge = projekte.length;
-        daten.erstelltAm = serverTimestamp();
+        daten.erstelltAm = jetzt();
     }
 
     if (ausgewaehlteDatei) {
@@ -778,55 +780,46 @@ async function projektSpeichern() {
     } else if (dateiEntfernen && bestehendesProjekt?.dateiId) {
 
         dateiLoeschen(bestehendesProjekt.dateiId);
-        daten.dateiUrl = deleteField();
-        daten.dateiId = deleteField();
-        daten.dateiName = deleteField();
+        daten.dateiUrl = undefined;
+        daten.dateiId = undefined;
+        daten.dateiName = undefined;
 
     }
 
-    await setDoc(doc(db, "projekte", projektId), daten, { merge: true });
-    await ereignisFuerProjektSynchronisieren(projektId, titel, startDatum, endDatum, verschiebeStart, verschiebeEnde);
+    projektSammlung.aendern(projektId, daten);
+    ereignisFuerProjektSynchronisieren(projektId, titel, startDatum, endDatum, verschiebeStart, verschiebeEnde);
 
     schliesseEditor();
 
 }
 
 // Spiegelt die optionale Zeitspanne (und ein optionales Verschiebedatum)
-// eines Projekts als Ereignis in den Kalender – deterministische ID, damit
-// kein Nachschlagen nötig ist (siehe Plan). Best effort: ein Fehlschlag
-// hier soll das Speichern des Projekts selbst nicht blockieren.
-async function ereignisFuerProjektSynchronisieren(projektId, titel, startDatum, endDatum, verschiebeStart, verschiebeEnde) {
+// eines Projekts als Eintrag in ereignisse.json – mit einer aus der
+// Projekt-ID abgeleiteten id, damit kein Nachschlagen nötig ist.
+//
+// Der Kalender zeigt diese Einträge seit dem Umbau nicht mehr an (sie
+// tragen eine projektId); sie bleiben trotzdem erhalten, damit der
+// Entscheid umkehrbar ist und die Zeitplanung im Projekte-Modul
+// weiterhin an einem Ort steht.
+function ereignisFuerProjektSynchronisieren(projektId, titel, startDatum, endDatum, verschiebeStart, verschiebeEnde) {
 
-    const ereignisRef = doc(db, "ereignisse", "projekt-" + projektId);
+    const ereignisId = "projekt-" + projektId;
 
-    try {
+    if (startDatum && endDatum) {
 
-        if (startDatum && endDatum) {
+        ereignisSammlung.aendern(ereignisId, {
+            titel,
+            vonDatum: startDatum,
+            bisDatum: endDatum,
+            ganztags: true,
+            projektId,
+            verschiebeVon: verschiebeStart && verschiebeEnde ? verschiebeStart : undefined,
+            verschiebeBis: verschiebeStart && verschiebeEnde ? verschiebeEnde : undefined
+        });
 
-            // merge:true + explizites deleteField(), statt den Kalender-
-            // Eintrag komplett zu überschreiben - sonst würde z.B. ein vom
-            // Kalender aus verschobener Balken beim nächsten Projekt-Speichern
-            // wieder auf den (dann veralteten) Formular-Stand zurückgesetzt.
-            const daten = {
-                titel,
-                vonDatum: startDatum,
-                bisDatum: endDatum,
-                projektId,
-                verschiebeVon: verschiebeStart && verschiebeEnde ? verschiebeStart : deleteField(),
-                verschiebeBis: verschiebeStart && verschiebeEnde ? verschiebeEnde : deleteField()
-            };
+    } else {
 
-            await setDoc(ereignisRef, daten, { merge: true });
-
-        } else {
-
-            await deleteDoc(ereignisRef);
-
-        }
-
-    } catch (fehler) {
-
-        console.error("Kalender-Ereignis für Projekt konnte nicht synchronisiert werden:", fehler);
+        ereignisSammlung.loeschen(ereignisId);
 
     }
 
@@ -844,8 +837,8 @@ async function projektLoeschen(id) {
     // Löschen aus dem Papierkorb entfernt), das Kalender-Ereignis
     // verschwindet aber sofort, damit ein "gelöschtes" Projekt nicht mehr
     // im Kalender auftaucht.
-    await setDoc(doc(db, "projekte", id), { geloescht: true }, { merge: true });
-    await deleteDoc(doc(db, "ereignisse", "projekt-" + id)).catch(() => {});
+    projektSammlung.aendern(id, { geloescht: true });
+    ereignisSammlung.loeschen("projekt-" + id);
 
 }
 
@@ -856,10 +849,10 @@ async function projektWiederherstellen(id) {
         return;
     }
 
-    await setDoc(doc(db, "projekte", id), { geloescht: false }, { merge: true });
+    projektSammlung.aendern(id, { geloescht: false });
 
     if (projekt.startDatum && projekt.endDatum) {
-        await ereignisFuerProjektSynchronisieren(
+        ereignisFuerProjektSynchronisieren(
             id, projekt.titel, projekt.startDatum, projekt.endDatum,
             projekt.verschiebeStart, projekt.verschiebeEnde
         );
@@ -879,8 +872,8 @@ async function projektEndgueltigLoeschen(id) {
         dateiLoeschen(projekt.dateiId);
     }
 
-    await deleteDoc(doc(db, "projekte", id));
-    await deleteDoc(doc(db, "ereignisse", "projekt-" + id)).catch(() => {});
+    projektSammlung.loeschen(id);
+    ereignisSammlung.loeschen("projekt-" + id);
 
 }
 
@@ -1037,7 +1030,7 @@ async function statusConfigSpeichern() {
         return;
     }
 
-    await setDoc(doc(db, "konfiguration", "projektStatus"), { optionen });
+    konfigSammlung.setzen({ id: "projektStatus", werte: optionen });
 
     schliesseStatusConfig();
 

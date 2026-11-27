@@ -389,3 +389,19 @@ button:hover {
     color: var(--text);
     font-family: var(--font-medium);
 }
+
+/* Statuszeile: zeigt, ob der Stand frisch von Nextcloud kommt. */
+.ek-status {
+    font-size: 0.72rem;
+    color: var(--text-muted);
+    text-align: center;
+    margin-top: 16px;
+}
+
+.ek-status:empty {
+    display: none;
+}
+
+.ek-status.warnung {
+    color: var(--rot-dunkel);
+}

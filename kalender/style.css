@@ -898,3 +898,25 @@ button:hover {
     }
 
 }
+
+/* Statuszeile: zeigt, ob der Stand frisch von Nextcloud kommt. Anders
+   als früher bei Firestore sind Änderungen anderer nicht sofort da,
+   darum soll man sehen können, woran man ist. */
+.kal-status {
+    flex: none;
+    font-size: 0.72rem;
+    color: var(--text-muted);
+    text-align: center;
+    padding: 4px 10px;
+    padding-bottom: max(4px, env(safe-area-inset-bottom));
+    border-top: 1px solid var(--border);
+}
+
+.kal-status:empty {
+    display: none;
+}
+
+.kal-status.warnung {
+    color: var(--akzent-kalender-dunkel);
+    background: var(--rot-blass);
+}

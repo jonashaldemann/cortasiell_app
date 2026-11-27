@@ -1,12 +1,4 @@
-import { db } from "./firebase-config.js";
-import {
-    collection,
-    deleteDoc,
-    doc,
-    onSnapshot,
-    serverTimestamp,
-    setDoc
-} from "https://www.gstatic.com/firebasejs/10.13.2/firebase-firestore.js";
+import { liste, jetzt } from "../shared/speicher.js";
 
 // Ohne Schema (z.B. "www.meier.ch") wird ein href sonst relativ zur
 // aktuellen Seite aufgelöst statt als externe URL geöffnet - deshalb bei
@@ -38,23 +30,22 @@ function escapeHtml(text) {
 
 }
 
+let adressSammlung = null;
+
 function init() {
 
-    onSnapshot(collection(db, "adressen"), snapshot => {
+    adressSammlung = liste("adressen");
 
-        adressen = snapshot.docs
-            .map(d => ({ id: d.id, ...d.data() }))
+    adressSammlung.beiAenderung(eintraege => {
+
+        adressen = [...eintraege]
             .sort((a, b) => (a.name || "").localeCompare(b.name || "", "de"));
 
         renderListe();
 
-    }, error => {
-
-        console.error("Adressen konnten nicht geladen werden:", error);
-        document.getElementById("adressenListe").innerHTML =
-            `<p class="hinweis-text">⚠️ Adressen konnten nicht geladen werden.</p>`;
-
     });
+
+    adressSammlung.start();
 
 }
 
@@ -167,8 +158,6 @@ async function adresseSpeichern() {
         return;
     }
 
-    const adresseId = bearbeiteteAdresseId || doc(collection(db, "adressen")).id;
-
     const daten = {
         bezeichnung: document.getElementById("inputBezeichnung").value.trim(),
         name,
@@ -179,12 +168,11 @@ async function adresseSpeichern() {
         webseite: normalisiereUrl(document.getElementById("inputWebseite").value.trim())
     };
 
-    if (!bearbeiteteAdresseId) {
-        daten.erstelltAm = serverTimestamp();
-        daten.geloescht = false;
+    if (bearbeiteteAdresseId) {
+        adressSammlung.aendern(bearbeiteteAdresseId, daten);
+    } else {
+        adressSammlung.setzen({ ...daten, erstelltAm: jetzt(), geloescht: false });
     }
-
-    await setDoc(doc(db, "adressen", adresseId), daten, { merge: true });
 
     schliesseEditor();
 
@@ -198,12 +186,12 @@ async function adresseLoeschen(id) {
         return;
     }
 
-    await setDoc(doc(db, "adressen", id), { geloescht: true }, { merge: true });
+    adressSammlung.aendern(id, { geloescht: true });
 
 }
 
 async function adresseWiederherstellen(id) {
-    await setDoc(doc(db, "adressen", id), { geloescht: false }, { merge: true });
+    adressSammlung.aendern(id, { geloescht: false });
 }
 
 async function adresseEndgueltigLoeschen(id) {
@@ -214,7 +202,7 @@ async function adresseEndgueltigLoeschen(id) {
         return;
     }
 
-    await deleteDoc(doc(db, "adressen", id));
+    adressSammlung.loeschen(id);
 
 }
 

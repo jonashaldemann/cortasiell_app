@@ -1,11 +1,12 @@
-const CACHE_NAME = "cortasiell-notizen-v3";
+const CACHE_NAME = "cortasiell-notizen-v4";
 
 const FILES_TO_CACHE = [
     "./",
     "./index.html",
     "./style.css",
     "./notizen.js",
-    "./firebase-config.js",
+    "../shared/speicher.js",
+    "../shared/namen.js",
     "./manifest.json",
     "./icons/icon-192.png",
     "./icons/icon-512.png",

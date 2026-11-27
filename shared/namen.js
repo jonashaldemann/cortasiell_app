@@ -18,13 +18,7 @@
 // könnte, ohne dass Kalender/Einkaufsliste angefasst werden müssen.
 // ============================================================
 
-import {
-    arrayRemove,
-    arrayUnion,
-    doc,
-    onSnapshot,
-    setDoc
-} from "https://www.gstatic.com/firebasejs/10.13.2/firebase-firestore.js";
+import { liste } from "./speicher.js";
 
 // Grossgeschriebene Wörter sind im Deutschen die Regel, nicht die
 // Ausnahme – ohne Sperrliste würde jedes Substantiv als Personenname
@@ -240,52 +234,122 @@ export function namensKandidaten(text, bekannteNamen) {
 
 }
 
-// --- Gelernte Namensliste in Firestore (konfiguration/namen) ---
+// Wer an welchem Tag da ist, abgeleitet aus den Ereignistiteln. Das
+// ersetzt das frueher gespeicherte Feld tage/{datum}.personen: es gibt
+// keine abgeleiteten Daten mehr, Kalender, Menueplan und Einkaufsliste
+// rechnen jeweils aus derselben Datei.
+export function personenProTag(ereignisse, bekannteNamen, vonId, bisId) {
+
+    const karte = new Map();
+
+    ereignisse.forEach(e => {
+
+        if (e.projektId) {
+            return;
+        }
+
+        const treffer = namenAusText(e.titel, bekannteNamen);
+
+        if (treffer.length === 0) {
+            return;
+        }
+
+        const von = e.vonDatum < vonId ? vonId : e.vonDatum;
+        const bis = (e.bisDatum || e.vonDatum) > bisId ? bisId : (e.bisDatum || e.vonDatum);
+
+        for (let tag = new Date(von + "T12:00:00"); datumAlsId(tag) <= bis; tag.setDate(tag.getDate() + 1)) {
+
+            const id = datumAlsId(tag);
+            const menge = karte.get(id) || new Set();
+
+            treffer.forEach(n => menge.add(n));
+            karte.set(id, menge);
+
+        }
+
+    });
+
+    return new Map(
+        [...karte.entries()].map(([id, menge]) =>
+            [id, [...menge].sort((a, b) => a.localeCompare(b, "de"))]
+        )
+    );
+
+}
+
+function datumAlsId(datum) {
+
+    const pad = n => String(n).padStart(2, "0");
+
+    return `${datum.getFullYear()}-${pad(datum.getMonth() + 1)}-${pad(datum.getDate())}`;
+
+}
+
+// --- Gelernte Namensliste ---
 //
-// Das Dokument nutzt bewusst das Feld "optionen", weil die bestehenden
-// Firestore-Regeln für /konfiguration genau diesen einen Schlüssel
-// erlauben – so ist keine Regeländerung nötig.
+// Die Liste liegt in konfiguration.json unter der id "namen" (frueher:
+// Firestore konfiguration/namen). Gespeichert wird ueber den gemeinsamen
+// Nextcloud-Speicher, siehe shared/speicher.js.
 
-export function bekannteNamenAbonnieren(db, callback) {
+const EINTRAG_ID = "namen";
 
-    return onSnapshot(doc(db, "konfiguration", "namen"), snapshot => {
+let konfiguration = null;
 
-        const optionen = snapshot.exists() ? (snapshot.data().optionen || []) : [];
-        callback(optionen.filter(n => typeof n === "string" && n.trim()).map(n => n.trim()));
+function konfigurationHolen() {
 
-    }, error => {
+    if (!konfiguration) {
+        konfiguration = liste("konfiguration");
+        konfiguration.start();
+    }
 
-        console.error("Namensliste konnte nicht geladen werden:", error);
-        callback([]);
+    return konfiguration;
 
+}
+
+function namenAusEintraegen(eintraege) {
+
+    const eintrag = eintraege.find(e => e.id === EINTRAG_ID);
+
+    return (eintrag?.werte || [])
+        .filter(n => typeof n === "string" && n.trim())
+        .map(n => n.trim());
+
+}
+
+export function bekannteNamenAbonnieren(callback) {
+
+    return konfigurationHolen().beiAenderung(eintraege => callback(namenAusEintraegen(eintraege)));
+
+}
+
+export function namenHinzufuegen(namen) {
+
+    const neue = (Array.isArray(namen) ? namen : [namen])
+        .map(n => String(n || "").trim())
+        .filter(Boolean);
+
+    if (neue.length === 0) {
+        return;
+    }
+
+    const sammlung = konfigurationHolen();
+    const vorhanden = namenAusEintraegen(sammlung.alle());
+
+    sammlung.setzen({
+        id: EINTRAG_ID,
+        werte: [...new Set([...vorhanden, ...neue])].sort((a, b) => a.localeCompare(b, "de"))
     });
 
 }
 
-export async function namenHinzufuegen(db, namen) {
+export function namenEntfernen(name) {
 
-    const liste = (Array.isArray(namen) ? namen : [namen])
-        .map(n => String(n || "").trim())
-        .filter(Boolean);
+    const weg = String(name || "").trim();
+    const sammlung = konfigurationHolen();
 
-    if (liste.length === 0) {
-        return;
-    }
-
-    await setDoc(
-        doc(db, "konfiguration", "namen"),
-        { optionen: arrayUnion(...liste) },
-        { merge: true }
-    );
-
-}
-
-export async function namenEntfernen(db, name) {
-
-    await setDoc(
-        doc(db, "konfiguration", "namen"),
-        { optionen: arrayRemove(String(name || "").trim()) },
-        { merge: true }
-    );
+    sammlung.setzen({
+        id: EINTRAG_ID,
+        werte: namenAusEintraegen(sammlung.alle()).filter(n => n !== weg)
+    });
 
 }

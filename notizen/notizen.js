@@ -1,15 +1,4 @@
-import { db } from "./firebase-config.js";
-import {
-    collection,
-    deleteDoc,
-    doc,
-    onSnapshot,
-    orderBy,
-    query,
-    serverTimestamp,
-    setDoc,
-    writeBatch
-} from "https://www.gstatic.com/firebasejs/10.13.2/firebase-firestore.js";
+import { liste, jetzt } from "../shared/speicher.js";
 import { verschiebbarMachen } from "../shared/drag-reorder.js";
 
 const NAME_STICKY_KEY = "cortasiell_notizen_name";
@@ -36,6 +25,7 @@ function escapeHtml(text) {
 }
 
 let notizenDrag;
+let notizSammlung = null;
 
 function init() {
 
@@ -46,9 +36,13 @@ function init() {
         onDrop: notizReihenfolgeGespeichert
     });
 
-    onSnapshot(query(collection(db, "notizen"), orderBy("erstelltAm", "desc")), snapshot => {
+    notizSammlung = liste("notizen");
 
-        notizen = snapshot.docs.map(d => ({ id: d.id, ...d.data() }));
+    notizSammlung.beiAenderung(eintraege => {
+
+        notizen = [...eintraege].sort((a, b) =>
+            String(b.erstelltAm || "").localeCompare(String(a.erstelltAm || ""))
+        );
 
         // Ein Snapshot-Update, das genau während einer Ziehgeste eintrifft,
         // würde die Liste per innerHTML ersetzen und damit den Knoten unter
@@ -58,13 +52,9 @@ function init() {
             render();
         }
 
-    }, error => {
-
-        console.error("Notizen konnten nicht geladen werden:", error);
-        document.getElementById("notizenListe").innerHTML =
-            `<p class="hinweis-text">⚠️ Notizen konnten nicht geladen werden.</p>`;
-
     });
+
+    notizSammlung.start();
 
     document.getElementById("neueNotizName").value = localStorage.getItem(NAME_STICKY_KEY) || "";
 
@@ -109,11 +99,7 @@ async function backfillReihenfolgeFallsNoetig(aktive) {
 
     reihenfolgeBackfillLaeuft = true;
 
-    const batch = writeBatch(db);
-    aktive.forEach((n, i) => {
-        batch.set(doc(db, "notizen", n.id), { reihenfolge: i }, { merge: true });
-    });
-    await batch.commit();
+    notizSammlung.setzenMehrere(aktive.map((n, i) => ({ ...n, reihenfolge: i })));
 
     reihenfolgeBackfillLaeuft = false;
 
@@ -157,13 +143,16 @@ function renderNotiz(n) {
 
 }
 
-async function notizReihenfolgeGespeichert(neueReihenfolge) {
+function notizReihenfolgeGespeichert(neueReihenfolge) {
 
-    const batch = writeBatch(db);
-    neueReihenfolge.forEach((id, i) => {
-        batch.set(doc(db, "notizen", id), { reihenfolge: i }, { merge: true });
-    });
-    await batch.commit();
+    notizSammlung.setzenMehrere(
+        neueReihenfolge
+            .map((id, i) => {
+                const vorhanden = notizen.find(n => n.id === id);
+                return vorhanden ? { ...vorhanden, reihenfolge: i } : null;
+            })
+            .filter(Boolean)
+    );
 
     notizen.sort((a, b) => neueReihenfolge.indexOf(a.id) - neueReihenfolge.indexOf(b.id));
 
@@ -174,7 +163,7 @@ function notizNameGeaendert() {
     localStorage.setItem(NAME_STICKY_KEY, name);
 }
 
-async function notizHinzufuegen() {
+function notizHinzufuegen() {
 
     const textFeld = document.getElementById("neueNotizText");
     const nameFeld = document.getElementById("neueNotizName");
@@ -187,18 +176,16 @@ async function notizHinzufuegen() {
     const name = nameFeld.value.trim();
     localStorage.setItem(NAME_STICKY_KEY, name);
 
-    const neueId = doc(collection(db, "notizen")).id;
-
     // Neue Notiz kommt zuoberst an - gleiche Position wie bisher durch
     // erstelltAm-desc, nur jetzt über reihenfolge gesteuert.
     const kleinsteReihenfolge = notizen
         .filter(n => !n.geloescht && typeof n.reihenfolge === "number")
         .reduce((min, n) => Math.min(min, n.reihenfolge), 0);
 
-    await setDoc(doc(db, "notizen", neueId), {
+    notizSammlung.setzen({
         text,
         name,
-        erstelltAm: serverTimestamp(),
+        erstelltAm: jetzt(),
         reihenfolge: kleinsteReihenfolge - 1
     });
 
@@ -219,7 +206,7 @@ async function notizTextSpeichern(id) {
     const text = feld ? feld.value.trim() : "";
 
     if (text) {
-        await setDoc(doc(db, "notizen", id), { text }, { merge: true });
+        notizSammlung.aendern(id, { text });
     }
 
     bearbeitetesId = null;
@@ -227,27 +214,27 @@ async function notizTextSpeichern(id) {
 
 }
 
-async function notizLoeschen(id) {
+function notizLoeschen(id) {
 
     if (!confirm("Notiz wirklich löschen?")) {
         return;
     }
 
-    await setDoc(doc(db, "notizen", id), { geloescht: true }, { merge: true });
+    notizSammlung.aendern(id, { geloescht: true });
 
 }
 
-async function notizWiederherstellen(id) {
-    await setDoc(doc(db, "notizen", id), { geloescht: false }, { merge: true });
+function notizWiederherstellen(id) {
+    notizSammlung.aendern(id, { geloescht: false });
 }
 
-async function notizEndgueltigLoeschen(id) {
+function notizEndgueltigLoeschen(id) {
 
     if (!confirm("Notiz endgültig löschen? Das kann nicht rückgängig gemacht werden.")) {
         return;
     }
 
-    await deleteDoc(doc(db, "notizen", id));
+    notizSammlung.loeschen(id);
 
 }
 

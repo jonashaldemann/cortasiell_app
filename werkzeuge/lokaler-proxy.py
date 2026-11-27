@@ -1,0 +1,111 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""CORS-Proxy für die lokale Entwicklung.
+
+Macht dasselbe wie der Cloudflare-Worker der buero-app (siehe dort
+worker.js), erlaubt aber localhost als Herkunft. Damit lässt sich die
+App lokal gegen die echte Nextcloud testen, ohne den produktiven Worker
+anzufassen.
+
+    python3 werkzeuge/lokaler-proxy.py
+
+Danach läuft der Proxy auf http://localhost:8787 und shared/speicher.js
+benutzt ihn automatisch, sobald die Seite über localhost geöffnet wird.
+
+Der Proxy speichert nichts und kennt keine Zugangsdaten - er reicht die
+Anfrage samt Authorization-Kopf unverändert an Nextcloud durch.
+"""
+
+import http.server
+import socketserver
+import urllib.error
+import urllib.parse
+import urllib.request
+
+PORT = 8787
+NEXTCLOUD = "https://231121p3noy7vr3b2no.nextcloud.hosting.zone"
+
+METHODEN = ["GET", "POST", "PUT", "MKCOL", "PROPFIND", "DELETE", "OPTIONS"]
+
+# Kopfzeilen, die weitergereicht werden - alles andere (Host, Origin,
+# Referer ...) wird bewusst weggelassen.
+DURCHREICHEN = {"authorization", "content-type", "depth", "ocs-apirequest"}
+
+
+class Proxy(http.server.BaseHTTPRequestHandler):
+
+    protocol_version = "HTTP/1.1"
+
+    def cors(self):
+        self.send_header("Access-Control-Allow-Origin", self.headers.get("Origin", "*"))
+        self.send_header("Access-Control-Allow-Methods", ", ".join(METHODEN))
+        self.send_header("Access-Control-Allow-Headers",
+                         "Authorization, Content-Type, Depth, OCS-APIRequest")
+        self.send_header("Access-Control-Max-Age", "3600")
+
+    def do_OPTIONS(self):
+        self.send_response(204)
+        self.cors()
+        self.send_header("Content-Length", "0")
+        self.end_headers()
+
+    def weiterleiten(self):
+
+        anfrage = urllib.parse.urlparse(self.path)
+        parameter = urllib.parse.parse_qs(anfrage.query)
+        pfad = (parameter.get("path") or [""])[0]
+
+        if not pfad:
+            self.antwort(400, b"Parameter 'path' fehlt")
+            return
+
+        ziel = f"{NEXTCLOUD}/{pfad.lstrip('/')}"
+
+        laenge = int(self.headers.get("Content-Length") or 0)
+        koerper = self.rfile.read(laenge) if laenge else None
+
+        kopf = {k: v for k, v in self.headers.items() if k.lower() in DURCHREICHEN}
+
+        req = urllib.request.Request(ziel, data=koerper, method=self.command, headers=kopf)
+
+        try:
+            with urllib.request.urlopen(req, timeout=30) as res:
+                self.antwort(res.status, res.read(), res.headers.get("Content-Type"))
+        except urllib.error.HTTPError as fehler:
+            self.antwort(fehler.code, fehler.read(), fehler.headers.get("Content-Type"))
+        except Exception as fehler:
+            self.antwort(502, str(fehler).encode("utf-8"))
+
+    def antwort(self, status, koerper, content_type=None):
+
+        self.send_response(status)
+        self.cors()
+
+        if content_type:
+            self.send_header("Content-Type", content_type)
+
+        self.send_header("Content-Length", str(len(koerper or b"")))
+        self.end_headers()
+
+        if koerper:
+            self.wfile.write(koerper)
+
+    def log_message(self, format, *args):
+        print(f"  {self.command:9s} {self.path[:110]}")
+
+
+for methode in METHODEN:
+    if methode != "OPTIONS":
+        setattr(Proxy, "do_" + methode, Proxy.weiterleiten)
+
+
+class Server(socketserver.ThreadingTCPServer):
+    allow_reuse_address = True
+    daemon_threads = True
+
+
+if __name__ == "__main__":
+    print(f"Lokaler Nextcloud-Proxy auf http://localhost:{PORT}  ->  {NEXTCLOUD}")
+    print("Beenden mit Ctrl-C.\n")
+    with Server(("127.0.0.1", PORT), Proxy) as srv:
+        srv.serve_forever()
