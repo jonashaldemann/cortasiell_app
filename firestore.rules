@@ -26,15 +26,26 @@ service cloud.firestore {
         && request.resource.data.get('weblinks', []) is list;
     }
 
+    // ganztags/vonZeit/bisZeit/notiz/farbe kamen mit der Apple-artigen
+    // Kalenderansicht dazu; projektId/verschiebe* schreibt weiterhin das
+    // Projekte-Modul (im Kalender nicht mehr angezeigt).
     match /ereignisse/{ereignisId} {
       allow read: if true;
       allow delete: if true;
       allow create, update: if request.resource.data.keys().hasOnly(
-          ['titel', 'vonDatum', 'bisDatum', 'projektId', 'erstelltAm', 'verschiebeVon', 'verschiebeBis'])
+          ['titel', 'vonDatum', 'bisDatum', 'ganztags', 'vonZeit', 'bisZeit', 'notiz', 'farbe',
+           'projektId', 'erstelltAm', 'verschiebeVon', 'verschiebeBis'])
         && request.resource.data.titel is string
         && request.resource.data.titel.size() <= 200
         && request.resource.data.vonDatum.matches('[0-9]{4}-[0-9]{2}-[0-9]{2}')
         && request.resource.data.bisDatum.matches('[0-9]{4}-[0-9]{2}-[0-9]{2}')
+        && request.resource.data.get('ganztags', true) is bool
+        && request.resource.data.get('vonZeit', '00:00').matches('[0-9]{2}:[0-9]{2}')
+        && request.resource.data.get('bisZeit', '00:00').matches('[0-9]{2}:[0-9]{2}')
+        && request.resource.data.get('notiz', '') is string
+        && request.resource.data.get('notiz', '').size() <= 1000
+        && request.resource.data.get('farbe', '') is string
+        && request.resource.data.get('farbe', '').size() <= 20
         && request.resource.data.get('verschiebeVon', '2000-01-01').matches('[0-9]{4}-[0-9]{2}-[0-9]{2}')
         && request.resource.data.get('verschiebeBis', '2000-01-01').matches('[0-9]{4}-[0-9]{2}-[0-9]{2}');
     }

@@ -337,3 +337,55 @@ button:hover {
     background: var(--akzent-einkauf-dunkel);
     color: #fff;
 }
+
+/* Namen aus dem Kalender: Personen, die laut Kalender demnächst da sind,
+   aber noch keinen Eintrag auf der Liste haben. Antippen filtert – alles,
+   was dann erfasst wird, wird automatisch dieser Person zugeordnet. */
+.filter-chip.kalender {
+    background: var(--surface);
+    border: 1px dashed var(--border);
+    color: var(--text-muted);
+}
+
+.filter-chip.kalender.aktiv {
+    background: var(--akzent-einkauf);
+    border-style: solid;
+    color: var(--text);
+}
+
+/* Namensauswahl unter der Zeile, solange 📌 bearbeitet wird. */
+.pin-vorschlaege {
+    flex-basis: 100%;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 2px;
+}
+
+.pin-vorschlag {
+    width: auto;
+    margin-top: 0;
+    min-height: auto;
+    padding: 5px 10px;
+    border-radius: 999px;
+    font-family: var(--font-light);
+    font-weight: normal;
+    font-size: 0.78rem;
+    background: var(--surface);
+    color: var(--text-muted);
+}
+
+.pin-vorschlag:hover {
+    background: var(--surface);
+    filter: brightness(0.95);
+}
+
+.pin-vorschlag.anwesend {
+    color: var(--text);
+}
+
+.pin-vorschlag.aktiv {
+    background: var(--akzent-einkauf);
+    color: var(--text);
+    font-family: var(--font-medium);
+}

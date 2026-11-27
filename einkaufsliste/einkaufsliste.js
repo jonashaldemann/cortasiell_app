@@ -3,14 +3,18 @@ import {
     collection,
     deleteField,
     doc,
+    documentId,
+    endAt,
     onSnapshot,
     orderBy,
     query,
     setDoc,
+    startAt,
     deleteDoc,
     writeBatch
 } from "https://www.gstatic.com/firebasejs/10.13.2/firebase-firestore.js";
 import { verschiebbarMachen } from "../shared/drag-reorder.js";
+import { bekannteNamenAbonnieren } from "../shared/namen.js";
 
 // Gleiches Apps-Script-Deployment wie Inventar/Menüplan (siehe
 // inventar/app.js) - der normale doGet() ohne aktion-Parameter liefert die
@@ -20,6 +24,14 @@ const INVENTAR_APPS_SCRIPT_URL =
     "https://script.google.com/macros/s/AKfycbyVwnfs4p18AwLoe6nPTRh6Du6nZTD8B7PnPYpmR2etwV8bAZz4csgj0P7cglCt99Rtyw/exec";
 
 let alleEintraege = []; // [{ id, text, erledigt, reihenfolge, angepinnterName, inventarZeile }]
+
+// Wer laut Kalender in den naechsten Tagen da ist. Der Kalender leitet
+// tage/{datum}.personen aus den Ereignistiteln ab (siehe shared/namen.js),
+// hier wird das nur noch gelesen - damit man einen Einkauf direkt einer
+// Person zuordnen kann, die bald kommt, ohne den Namen zu tippen.
+let anwesendeNamen = [];
+let gelernteNamen = [];
+const VORSCHAU_TAGE = 21;
 let bearbeiteterNamePinId = null;
 let bearbeitetesTextId = null;
 let aktiverFilterName = null;
@@ -61,6 +73,13 @@ function init() {
         onDrop: einkaufslisteReihenfolgeGespeichert
     });
 
+    abonniereAnwesende();
+
+    bekannteNamenAbonnieren(db, namen => {
+        gelernteNamen = namen;
+        render();
+    });
+
     onSnapshot(query(collection(db, "einkaufsliste"), orderBy("reihenfolge")), snapshot => {
 
         alleEintraege = snapshot.docs.map(d => ({ id: d.id, ...d.data() }));
@@ -82,6 +101,57 @@ function init() {
     });
 
     handyBreiteMedia.addEventListener("change", render);
+
+}
+
+function abonniereAnwesende() {
+
+    const pad = n => String(n).padStart(2, "0");
+    const alsId = d => d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate());
+
+    const heute = new Date();
+    heute.setHours(0, 0, 0, 0);
+
+    const bis = new Date(heute);
+    bis.setDate(bis.getDate() + VORSCHAU_TAGE);
+
+    onSnapshot(
+        query(collection(db, "tage"), orderBy(documentId()), startAt(alsId(heute)), endAt(alsId(bis))),
+        snapshot => {
+
+            // Reihenfolge nach erstem Anwesenheitstag: wer zuerst kommt,
+            // steht vorne.
+            const gesehen = [];
+
+            snapshot.forEach(d => {
+                (d.data().personen || []).forEach(name => {
+                    if (typeof name === "string" && name.trim() && !gesehen.includes(name.trim())) {
+                        gesehen.push(name.trim());
+                    }
+                });
+            });
+
+            anwesendeNamen = gesehen;
+            render();
+
+        },
+        fehler => console.error("Kalenderdaten konnten nicht geladen werden:", fehler)
+    );
+
+}
+
+// Namen fuer den Namens-Picker: zuerst die, die laut Kalender bald da
+// sind, danach alle weiteren bekannten.
+function vorschlagsNamen() {
+
+    const weitere = [...new Set([
+        ...gelernteNamen,
+        ...alleEintraege.map(e => e.angepinnterName).filter(Boolean)
+    ])]
+        .filter(n => !anwesendeNamen.includes(n))
+        .sort((a, b) => a.localeCompare(b, "de"));
+
+    return [...anwesendeNamen, ...weitere];
 
 }
 
@@ -108,26 +178,37 @@ function renderFilterLeiste() {
         return;
     }
 
-    const namen = [...new Set(alleEintraege.map(e => e.angepinnterName).filter(Boolean))].sort();
+    const inListe = [...new Set(alleEintraege.map(e => e.angepinnterName).filter(Boolean))]
+        .sort((a, b) => a.localeCompare(b, "de"));
 
-    if (namen.length === 0) {
+    // Wer bald da ist, aber noch nichts auf der Liste hat, erscheint
+    // trotzdem als Chip: antippen, Artikel eintippen - er wird dann
+    // automatisch dieser Person zugeordnet.
+    const ausKalender = anwesendeNamen.filter(n => !inListe.includes(n));
+
+    if (inListe.length === 0 && ausKalender.length === 0) {
         box.innerHTML = "";
         return;
     }
 
+    const chip = (n, ausDemKalender) => `
+        <button class="filter-chip ${aktiverFilterName === n ? "aktiv" : ""} ${ausDemKalender ? "kalender" : ""}"
+                onclick="window.filterSetzen('${encodeURIComponent(n)}')"
+                title="${ausDemKalender ? "Laut Kalender bald da" : "Angepinnt"}">
+            ${ausDemKalender ? "📅" : "📌"} ${escapeHtml(n)}
+        </button>
+    `;
+
     box.innerHTML = `
         <button class="filter-chip ${!aktiverFilterName ? "aktiv" : ""}" onclick="window.filterSetzen(null)">Alle</button>
-        ${namen.map(n => `
-            <button class="filter-chip ${aktiverFilterName === n ? "aktiv" : ""}" onclick="window.filterSetzen('${escapeHtml(n)}')">
-                📌 ${escapeHtml(n)}
-            </button>
-        `).join("")}
+        ${inListe.map(n => chip(n, false)).join("")}
+        ${ausKalender.map(n => chip(n, true)).join("")}
     `;
 
 }
 
 function filterSetzen(name) {
-    aktiverFilterName = name;
+    aktiverFilterName = name === null ? null : decodeURIComponent(name);
     render();
 }
 
@@ -195,6 +276,32 @@ function renderPinBereich(eintrag) {
 
 }
 
+// Vorschlagsknoepfe unter der Zeile, solange der Name bearbeitet wird.
+function renderPinVorschlaege(eintrag) {
+
+    if (bearbeiteterNamePinId !== eintrag.id) {
+        return "";
+    }
+
+    const namen = vorschlagsNamen();
+
+    if (namen.length === 0) {
+        return "";
+    }
+
+    return `
+        <div class="pin-vorschlaege">
+            ${namen.map(n => `
+                <button class="pin-vorschlag ${eintrag.angepinnterName === n ? "aktiv" : ""} ${anwesendeNamen.includes(n) ? "anwesend" : ""}"
+                        onclick="window.namePinWaehlen('${eintrag.id}', '${encodeURIComponent(n)}')">
+                    ${anwesendeNamen.includes(n) ? "📅 " : ""}${escapeHtml(n)}
+                </button>
+            `).join("")}
+        </div>
+    `;
+
+}
+
 function renderAktiveListe(aktive) {
 
     const box = document.getElementById("aktiveListe");
@@ -214,6 +321,7 @@ function renderAktiveListe(aktive) {
             <input type="checkbox" onchange="window.erledigtGeaendert('${e.id}', this.checked)">
             ${renderZeileText(e)}
             <div class="zeile-pin">${renderPinBereich(e)}</div>
+            ${renderPinVorschlaege(e)}
         </div>
     `).join("");
 
@@ -433,6 +541,23 @@ function namePinOeffnen(id) {
     document.querySelector(".pin-feld")?.focus();
 }
 
+async function namePinWaehlen(id, kodierterName) {
+
+    const name = decodeURIComponent(kodierterName);
+    const eintrag = alleEintraege.find(e => e.id === id);
+    const schonGesetzt = eintrag?.angepinnterName === name;
+
+    await setDoc(
+        doc(db, "einkaufsliste", id),
+        { angepinnterName: schonGesetzt ? deleteField() : name },
+        { merge: true }
+    );
+
+    bearbeiteterNamePinId = null;
+    render();
+
+}
+
 async function namePinSpeichern(id) {
 
     const feld = document.querySelector(".pin-feld");
@@ -483,6 +608,7 @@ window.elementTextSpeichern = elementTextSpeichern;
 window.filterSetzen = filterSetzen;
 window.namePinOeffnen = namePinOeffnen;
 window.namePinSpeichern = namePinSpeichern;
+window.namePinWaehlen = namePinWaehlen;
 
 init();
 

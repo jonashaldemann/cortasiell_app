@@ -2,7 +2,7 @@
 <html>
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 
     <title>Kalender Cortasiell</title>
 
@@ -19,32 +19,27 @@
 
 <body>
 
-    <div class="container">
+    <div class="kal-app">
 
-        <div class="kopfzeile">
-            <h1>Kalender</h1>
-            <button class="icon-btn" onclick="window.hilfeOeffnen()" aria-label="Hilfe" title="Hilfe">?</button>
+        <header class="kal-kopf">
+            <button class="kal-pfeil" id="kalZurueck" aria-label="Zurück" title="Zurück (Pfeil links)">‹</button>
+            <h1 id="kalPeriode">Kalender</h1>
+            <button class="kal-pfeil" id="kalVor" aria-label="Weiter" title="Weiter (Pfeil rechts)">›</button>
+            <button class="kal-textknopf" id="kalHeute" title="Heute (T)">Heute</button>
+            <button class="kal-rund" id="kalNeu" aria-label="Neues Ereignis" title="Neues Ereignis (N)">+</button>
+            <button class="icon-btn" id="kalHilfe" aria-label="Hilfe" title="Hilfe">?</button>
             <a href="../" class="icon-btn" aria-label="Startseite" title="Startseite">
                 <svg viewBox="0 0 24 24" width="22" height="22"><path d="M12 3l9 8h-3v9h-5v-6H11v6H6v-9H3z" fill="currentColor"/></svg>
             </a>
+        </header>
+
+        <div class="kal-segment" id="kalSegment" role="tablist">
+            <button type="button" data-ansicht="tag" title="Tagesansicht (1)">Tag</button>
+            <button type="button" data-ansicht="woche" title="Wochenansicht (2)">Woche</button>
+            <button type="button" data-ansicht="monat" title="Monatsansicht (3)">Monat</button>
         </div>
 
-        <div class="zl-symbolleiste">
-            <button class="heute-button" onclick="window.heuteAnzeigen()">Heute</button>
-            <button class="ereignis-button" onclick="window.neuesEreignis()">+ Ereignis</button>
-            <button class="ereignis-button" onclick="window.neuePersonButton()">+ Person</button>
-            <div class="zl-zoom-gruppe">
-                <span class="zl-zoom-label">🔍</span>
-                <input type="range" id="zlZoomSchieber">
-            </div>
-        </div>
-
-        <div id="zlZeichenHinweis" class="zl-zeichen-hinweis hidden">
-            <span id="zlZeichenHinweisText"></span>
-            <button type="button" class="abbrechen-button" onclick="window.verschiebedatumZeichnenAbbrechen()">Abbrechen</button>
-        </div>
-
-        <div class="zl-scroll" id="zlScroll"></div>
+        <main class="kal-buehne" id="kalBuehne"></main>
 
     </div>
 
@@ -52,88 +47,77 @@
         <div class="sheet">
             <div class="sheet-head">
                 <h2>Hilfe</h2>
-                <button class="icon-btn" onclick="window.hilfeSchliessen()">✕</button>
+                <button class="icon-btn" id="kalHilfeZu">✕</button>
             </div>
             <p>
-                Zeigt heute bis in einem Jahr – im Browser als horizontale
-                Zeitleiste, auf dem Handy als Tages-Agenda.
+                <b>Ansicht wechseln:</b> Tag / Woche / Monat oben umschalten,
+                mit ‹ › blättern, "Heute" springt zurück. Auf dem Handy
+                zusätzlich nach links/rechts wischen.
                 <br><br>
-                <b>Im Browser:</b> Daten per Ziehen auf der Zeitleiste
-                setzen. Auf leerer Fläche ziehen = neuer Zeitraum; bei
-                "+ Person" mehrere Namen mit Komma trennen (je ein Balken).
-                Balken verschieben, an den Enden ziehen oder anklicken zum
-                Bearbeiten/Löschen. Zoom: Strg/Cmd + Scrollrad (oder
-                Pinch-Geste).
+                <b>Ereignis erstellen:</b> In Tag/Woche auf eine freie Stelle
+                tippen – die Uhrzeit wird übernommen. Im Monat den Tag
+                auswählen und dann <b>+</b> (am Computer genügt ein
+                Doppelklick auf den Tag). Der <b>+</b>-Knopf geht immer.
                 <br><br>
-                <b>Auf dem Handy:</b> Personen erscheinen als durchgehende
-                Balken rechts neben der Tagesliste (antippen zum
-                Bearbeiten); Ereignisse und Notizen direkt beim jeweiligen
-                Tag (+ zum Hinzufügen).
+                <b>Ändern:</b> Ereignis antippen zum Bearbeiten. Mit der Maus
+                lässt es sich direkt verschieben (am unteren Rand ziehen =
+                Dauer ändern), auf dem Handy erst kurz halten, dann ziehen.
                 <br><br>
-                <b>Ereignisse &amp; Projekte:</b> "+ Ereignis" für ein-
-                oder mehrtägige Termine. Ein Projekt mit Start-/Enddatum
-                erscheint automatisch – Titel nur auf der Projektseite
-                änderbar. Bei Verschiebung: Ereignis öffnen →
-                "Verschiebedatum zeichnen…" (nur im Browser).
+                <b>Personen &amp; Menüplan:</b> Namen einfach in den Titel
+                schreiben – "Alfred &amp; Stella", "Ferien mit Anna, Tim".
+                Bekannte Namen werden automatisch erkannt und an Menüplan und
+                Einkaufsliste weitergegeben. Neue Namen schlägt der Editor
+                einmalig zum Bestätigen vor; danach kennt die App sie.
             </p>
+            <div id="kalNamenVerwaltung"></div>
         </div>
     </div>
 
     <div id="ereignisOverlay" class="overlay hidden">
-        <div class="sheet">
+        <div class="sheet kal-editor">
+
             <div class="sheet-head">
-                <h2 id="ereignisTitelUeberschrift">Neues Ereignis</h2>
-                <button class="icon-btn" onclick="window.schliesseEreignisOverlay()">✕</button>
+                <button type="button" class="kal-textknopf" id="ereignisAbbrechen">Abbrechen</button>
+                <h2 id="ereignisUeberschrift">Neues Ereignis</h2>
+                <button type="button" class="kal-textknopf kal-betont" id="ereignisSpeichern">Fertig</button>
             </div>
 
-            <div id="ereignisProjektHinweis"></div>
+            <input type="text" id="ereignisTitel" class="kal-titelfeld" placeholder="Titel" autocomplete="off">
 
-            <label class="aktivitaet-label">
-                Titel
-                <input type="text" id="ereignisTitelFeld" placeholder="z.B. Terrassenbau">
-            </label>
+            <div class="kal-feldgruppe">
 
-            <p class="hinweis-text" id="ereignisZeitraumAnzeige"></p>
+                <label class="kal-schalterzeile">
+                    <span>Ganztägig</span>
+                    <input type="checkbox" id="ereignisGanztags" class="kal-schalter">
+                </label>
 
-            <div id="ereignisVerschiebeAnzeige"></div>
+                <div class="kal-zeitzeile">
+                    <span class="kal-zeitlabel">Beginn</span>
+                    <input type="date" id="ereignisVonDatum">
+                    <input type="time" id="ereignisVonZeit" step="300">
+                </div>
 
-            <div id="ereignisAktionen"></div>
-        </div>
-    </div>
+                <div class="kal-zeitzeile">
+                    <span class="kal-zeitlabel">Ende</span>
+                    <input type="date" id="ereignisBisDatum">
+                    <input type="time" id="ereignisBisZeit" step="300">
+                </div>
 
-    <div id="personOverlay" class="overlay hidden">
-        <div class="sheet">
-            <div class="sheet-head">
-                <h2 id="personTitelUeberschrift">Person(en) eintragen</h2>
-                <button class="icon-btn" onclick="window.schliessePersonOverlay()">✕</button>
             </div>
 
-            <label class="aktivitaet-label">
-                Name(n) <span class="hinweis-inline">– bei mehreren mit Komma trennen</span>
-                <input type="text" id="personNameFeld" placeholder="z.B. Alfred, Stella, Anna">
-            </label>
+            <p class="kal-fehler hidden" id="ereignisFehler"></p>
 
-            <p class="hinweis-text" id="personZeitraumAnzeige"></p>
+            <div class="kal-farbreihe" id="ereignisFarben"></div>
 
-            <div id="personAktionen"></div>
-        </div>
-    </div>
+            <div class="kal-personenbereich" id="ereignisPersonen"></div>
 
-    <div id="notizOverlay" class="overlay hidden">
-        <div class="sheet">
-            <div class="sheet-head">
-                <h2 id="notizTitelUeberschrift">Tagesnotiz</h2>
-                <button class="icon-btn" onclick="window.schliesseNotizOverlay()">✕</button>
-            </div>
-
-            <p class="hinweis-text" id="notizDatumAnzeige"></p>
-
-            <label class="aktivitaet-label">
+            <label class="kal-notizlabel">
                 Notiz
-                <textarea id="notizTextFeld" rows="3" placeholder="z.B. Anreise, Heli um 8 Uhr"></textarea>
+                <textarea id="ereignisNotiz" rows="2" placeholder="optional"></textarea>
             </label>
 
-            <div id="notizAktionen"></div>
+            <button type="button" class="loeschen-button hidden" id="ereignisLoeschen">Ereignis löschen</button>
+
         </div>
     </div>
 
