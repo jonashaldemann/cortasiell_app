@@ -1,4 +1,4 @@
-const CACHE_NAME = "cortasiell-kalender-v11";
+const CACHE_NAME = "cortasiell-kalender-v12";
 
 const FILES_TO_CACHE = [
     "./",

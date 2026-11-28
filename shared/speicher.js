@@ -368,6 +368,15 @@ export async function zugangPruefen(benutzer, passwort) {
 
 }
 
+// Letzte Serverantwort beim Lesen - rein zur Fehlersuche, wird in der
+// Statuszeile angezeigt. Ohne das bleibt "leer" mehrdeutig: Datei nicht
+// da, Zugriff verweigert und leere Antwort sehen von aussen gleich aus.
+let letzterLesestatus = "";
+
+export function lesestatus() {
+    return letzterLesestatus;
+}
+
 async function dateiLesen(dateiname) {
 
     if (istDemo()) {
@@ -375,6 +384,8 @@ async function dateiLesen(dateiname) {
     }
 
     const antwort = await fetch(davUrl(dateiname), { method: "GET", headers: kopfzeilen() });
+
+    letzterLesestatus = `GET ${antwort.status}`;
 
     if (antwort.status === 404) {
         return null;
@@ -390,7 +401,18 @@ async function dateiLesen(dateiname) {
 
     const text = await antwort.text();
 
-    return text.trim() ? JSON.parse(text) : null;
+    letzterLesestatus = `GET ${antwort.status}, ${text.length} Zeichen`;
+
+    if (!text.trim()) {
+        return null;
+    }
+
+    try {
+        return JSON.parse(text);
+    } catch (fehler) {
+        letzterLesestatus = `GET ${antwort.status}, kein JSON: ${text.slice(0, 60).replace(/\s+/g, " ")}`;
+        throw new Error("KEIN_JSON");
+    }
 
 }
 
@@ -745,12 +767,23 @@ export function zustandText(zustand) {
         return "Nicht angemeldet – Beispieldaten, Änderungen bleiben in diesem Browser";
     }
 
+    // Bei allem ausser "alles in Ordnung" die Serverantwort mit anzeigen.
+    const anhang = (zustand === "leer" || zustand === "fehler") && letzterLesestatus
+        ? ` · ${letzterLesestatus}`
+        : "";
+
+    return grundText(zustand) + anhang;
+
+}
+
+function grundText(zustand) {
+
     return {
         laden: "Lädt…",
         bereit: "Synchronisiert",
         offline: "Offline – zeigt den zuletzt geladenen Stand",
         anmeldung: "Passwort stimmt nicht – unter ⚙ neu eingeben",
-        leer: "Keine Daten gefunden – liegen die JSON-Dateien im freigegebenen Ordner?",
+        leer: "Keine Daten gefunden",
         fehler: "Nicht erreichbar – zeigt den zuletzt geladenen Stand"
     }[zustand] || "";
 
