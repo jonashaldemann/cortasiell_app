@@ -1,12 +1,12 @@
 // ============================================================
 // Anmeldung an der Nextcloud.
 //
-// Die ganze Familie teilt sich einen Nextcloud-Benutzer ("gast"), der
-// nur den Datenordner der App sieht. Das Passwort wird einmal pro Gerät
-// eingegeben und bleibt dort im localStorage - es steht nirgends im
+// Die ganze Familie teilt sich einen Zugang zum Datenordner - je nach
+// ZUGANGSART in shared/speicher.js ein Freigabelink mit Passwort oder
+// ein gemeinsames Nextcloud-Konto. Das Passwort wird einmal pro Gerät
+// eingegeben und bleibt dort im localStorage; es steht nirgends im
 // Code, also auch nicht im öffentlichen Repo. Wer ausgesperrt werden
-// soll, verliert den Zugang, sobald in Nextcloud das Passwort dieses
-// Benutzers geändert wird.
+// soll, verliert den Zugang, sobald das Passwort geändert wird.
 //
 // Dieses Modul baut sich selbst in jede Seite ein: es hängt ein
 // Zahnrad in die Kopfzeile und zeigt beim ersten Besuch den Dialog.
@@ -16,6 +16,7 @@
 import {
     benutzername,
     istDemo,
+    istFreigabe,
     istLokal,
     zugangLoeschen,
     zugangPruefen,
@@ -51,12 +52,12 @@ function overlayBauen() {
                 wird nur auf diesem Gerät hinterlegt – einmal eintippen,
                 danach nie wieder.
             </p>
-            <label class="zugang-label">
+            <label class="zugang-label" id="zugangBenutzerZeile">
                 Benutzer
                 <input type="text" id="zugangBenutzer" autocomplete="username" spellcheck="false">
             </label>
             <label class="zugang-label">
-                Passwort <span class="zugang-hinweis">– bei aktiver Zwei-Faktor-Anmeldung ein App-Passwort</span>
+                Passwort <span class="zugang-hinweis" id="zugangPasswortHinweis"></span>
                 <input type="password" id="zugangPasswort" autocomplete="current-password">
             </label>
             <p class="zugang-meldung" id="zugangMeldung"></p>
@@ -105,9 +106,15 @@ export function zugangOeffnen() {
 
     const overlay = overlayBauen();
 
+    // Bei einer Freigabe ist der "Benutzer" der Token aus dem Code -
+    // den muss niemand sehen oder eintippen.
+    overlay.querySelector("#zugangBenutzerZeile").classList.toggle("hidden", istFreigabe());
     overlay.querySelector("#zugangBenutzer").value = benutzername();
     overlay.querySelector("#zugangPasswort").value = "";
     overlay.querySelector("#zugangMeldung").textContent = "";
+    overlay.querySelector("#zugangPasswortHinweis").textContent = istFreigabe()
+        ? "– das Passwort der Freigabe"
+        : "– bei aktiver Zwei-Faktor-Anmeldung ein App-Passwort";
     overlay.querySelector("[data-abmelden]").classList.toggle("hidden", istDemo());
     overlay.querySelector("[data-demo]").classList.toggle("hidden", !istDemo());
     overlay.classList.remove("hidden");
@@ -118,13 +125,24 @@ export function zugangOeffnen() {
 
 async function anmelden() {
 
-    const benutzer = overlayEl.querySelector("#zugangBenutzer").value.trim();
+    const benutzer = istFreigabe()
+        ? benutzername()
+        : overlayEl.querySelector("#zugangBenutzer").value.trim();
     const passwort = overlayEl.querySelector("#zugangPasswort").value;
     const meldung = overlayEl.querySelector("#zugangMeldung");
     const knopf = overlayEl.querySelector("#zugangSpeichernKnopf");
 
+    if (istFreigabe() && !benutzer) {
+        meldung.textContent =
+            "Im Code ist noch kein Freigabe-Token eingetragen " +
+            "(FREIGABE_TOKEN in shared/speicher.js).";
+        return;
+    }
+
     if (!benutzer || !passwort) {
-        meldung.textContent = "Bitte Benutzer und Passwort eingeben.";
+        meldung.textContent = istFreigabe()
+            ? "Bitte das Passwort der Freigabe eingeben."
+            : "Bitte Benutzer und Passwort eingeben.";
         return;
     }
 
@@ -155,9 +173,10 @@ async function anmelden() {
     }
 
     if (ergebnis.art === "kein-ordner") {
-        meldung.textContent =
-            "Anmeldung hat geklappt, aber der Ordner ist für diesen Benutzer nicht " +
-            "sichtbar. Wurde die Freigabe von " + benutzer + " schon angenommen?";
+        meldung.textContent = istFreigabe()
+            ? "Die Freigabe gibt es nicht (mehr) – stimmt der Token im Code?"
+            : "Anmeldung hat geklappt, aber der Ordner ist für diesen Benutzer nicht " +
+              "sichtbar. Wurde die Freigabe von " + benutzer + " schon angenommen?";
         return;
     }
 

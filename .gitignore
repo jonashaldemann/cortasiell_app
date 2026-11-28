@@ -3,3 +3,6 @@ _export/
 _nextcloud/
 
 .DS_Store
+
+# Temporär abgelegte Bildschirmfotos
+Bildschirmfoto*.png

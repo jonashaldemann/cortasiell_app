@@ -33,14 +33,29 @@
 // (siehe ABGLEICH_INTERVALL).
 // ============================================================
 
-// Die App meldet sich an einem gemeinsamen Nextcloud-Benutzer an
-// ("gast"), nicht an persönlichen Konten - niemand in der Familie
-// braucht ein eigenes Nextcloud-Login. Das Passwort steht bewusst NICHT
-// im Code: es wird einmal pro Gerät eingegeben und bleibt dort im
-// localStorage (siehe shared/zugang.js). Damit ist nichts Geheimes im
-// öffentlichen Repo, und der Zugang lässt sich jederzeit widerrufen,
-// indem in Nextcloud das Passwort dieses Benutzers geändert wird.
-const BENUTZER = "gast";
+// Zwei Wege führen zu denselben Daten - umschaltbar mit ZUGANGSART:
+//
+// "freigabe"  Ein Freigabelink auf den Datenordner, mit Passwort. Der
+//             Token darf im Code stehen (er allein nützt nichts), das
+//             Passwort wird einmal pro Gerät eingegeben. Braucht keine
+//             Admin-Rechte und kennt keine Zwei-Faktor-Anmeldung -
+//             Freigabelinks sind davon nicht betroffen.
+//
+// "benutzer"  Anmeldung an einem gemeinsamen Nextcloud-Konto (z.B.
+//             "gast"), dem der Ordner freigegeben ist. Erlaubt ein
+//             Speicherkontingent, verlangt aber ein Konto ohne
+//             Zwei-Faktor-Anmeldung: ist sie für das Konto aktiv,
+//             sperrt Nextcloud das Kontopasswort für WebDAV und es
+//             braucht ein App-Passwort.
+//
+// In beiden Fällen gilt: das Passwort steht NICHT im Code, sondern nur
+// im localStorage des jeweiligen Geräts (siehe shared/zugang.js). Damit
+// liegt nichts Geheimes im öffentlichen Repo, und der Zugang lässt sich
+// jederzeit widerrufen, indem das Passwort geändert wird.
+const ZUGANGSART = "freigabe";
+
+const FREIGABE_TOKEN = ""; // Teil nach /s/ im Freigabelink
+const BENUTZER = "gast";   // nur bei ZUGANGSART "benutzer"
 const DATEN_ORDNER = "cortasiell_app";
 
 const PROXY_PRODUKTIV = "https://zeit-proxy.haldejonas.workers.dev";
@@ -79,8 +94,23 @@ function proxyBasis() {
 
 // Einmal angemeldet, gilt der Zugang für alle Module: localStorage gilt
 // pro Herkunft, nicht pro Unterordner.
+export function istFreigabe() {
+    return ZUGANGSART === "freigabe";
+}
+
+// Bei einer Freigabe ist der Token der Benutzername - so erwartet es
+// Nextcloud bei Basic Auth auf public.php/dav.
 export function benutzername() {
-    return gespeicherterZugang().benutzer || BENUTZER;
+    return istFreigabe() ? FREIGABE_TOKEN : (gespeicherterZugang().benutzer || BENUTZER);
+}
+
+// Pfad zum Datenordner bzw. zu einer Datei darin.
+function datenPfad(benutzer, dateiname = "") {
+
+    return istFreigabe()
+        ? `public.php/dav/files/${benutzer}/${dateiname}`
+        : `remote.php/dav/files/${benutzer}/${DATEN_ORDNER}/${dateiname}`;
+
 }
 
 function gespeicherterZugang() {
@@ -193,11 +223,7 @@ function demoSchreiben(dateiname, inhalt) {
 // ------------------------------------------------------------
 
 function davUrl(dateiname) {
-
-    const pfad = `remote.php/dav/files/${benutzername()}/${DATEN_ORDNER}/${dateiname}`;
-
-    return `${proxyBasis()}?path=${encodeURIComponent(pfad)}`;
-
+    return `${proxyBasis()}?path=${encodeURIComponent(datenPfad(benutzername(), dateiname))}`;
 }
 
 // btoa() kennt nur Latin-1 und wirft bei einem Passwort mit Umlaut.
@@ -234,7 +260,7 @@ function kopfzeilen(zusatz = {}) {
 // es liegt, statt pauschal "nicht erreichbar" zu melden.
 export async function zugangPruefen(benutzer, passwort) {
 
-    const pfad = `remote.php/dav/files/${benutzer}/${DATEN_ORDNER}/`;
+    const pfad = datenPfad(benutzer);
 
     let antwort;
 
