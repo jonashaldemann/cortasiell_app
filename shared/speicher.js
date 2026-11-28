@@ -63,7 +63,7 @@
 // trotzdem im Code, falls die App je auf einer anderen Nextcloud läuft.
 const ZUGANGSART = "freigabe";
 
-const FREIGABE_TOKEN = "JAQHtfKLDLjaxHY"; // Teil nach /s/ im Freigabelink
+const FREIGABE_TOKEN = "https://231121p3noy7vr3b2no.nextcloud.hosting.zone/s/JAQHtfKLDLjaxHY"; // Teil nach /s/ im Freigabelink
 const BENUTZER = "gast";   // nur bei ZUGANGSART "benutzer"
 const DATEN_ORDNER = "cortasiell_app";
 
@@ -147,6 +147,8 @@ function gespeicherterZugang() {
 
 export function zugangSpeichern(benutzer, passwort) {
 
+    cachesLeeren();
+
     localStorage.setItem(ZUGANG_SCHLUESSEL, JSON.stringify({
         benutzer: String(benutzer || BENUTZER).trim() || BENUTZER,
         passwort: String(passwort || "")
@@ -155,7 +157,20 @@ export function zugangSpeichern(benutzer, passwort) {
 }
 
 export function zugangLoeschen() {
+    cachesLeeren();
     localStorage.removeItem(ZUGANG_SCHLUESSEL);
+}
+
+// Beim Wechsel zwischen Demo- und Echtbetrieb (in beide Richtungen) muss
+// der Zwischenspeicher weg. Sonst gälten die Beispieldaten beim ersten
+// Abgleich als "nur lokal bekannte Einträge" - und der Abgleich würde
+// sie pflichtbewusst in die echte Nextcloud hochladen.
+function cachesLeeren() {
+
+    Object.keys(localStorage)
+        .filter(schluessel => schluessel.startsWith(CACHE_PRAEFIX))
+        .forEach(schluessel => localStorage.removeItem(schluessel));
+
 }
 
 // Ohne hinterlegtes Passwort läuft alles gegen die Beispieldaten - so
