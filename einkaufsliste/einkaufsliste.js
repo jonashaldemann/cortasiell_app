@@ -1,4 +1,5 @@
 import { liste, zustandText } from "../shared/speicher.js";
+import "../shared/zugang.js"; // Anmeldedialog, hängt sich selbst ein
 import { verschiebbarMachen } from "../shared/drag-reorder.js";
 import { bekannteNamenAbonnieren, namenAusText } from "../shared/namen.js";
 

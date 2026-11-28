@@ -1,4 +1,5 @@
 import { liste } from "../shared/speicher.js";
+import "../shared/zugang.js"; // Anmeldedialog, hängt sich selbst ein
 import { bekannteNamenAbonnieren, personenProTag } from "../shared/namen.js";
 
 const WOCHENTAGE = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];

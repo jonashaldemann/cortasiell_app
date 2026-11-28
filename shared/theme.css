@@ -203,3 +203,51 @@
     opacity: 0.92;
     box-shadow: 0 10px 28px rgba(0, 0, 0, 0.28);
 }
+
+/* Element ausblenden - gilt in allen Modulen, auch ausserhalb von
+   .overlay (siehe shared/zugang.js). */
+.hidden {
+    display: none !important;
+}
+
+/* Anmeldedialog (shared/zugang.js). Die Knopffarben kommen aus dem
+   jeweiligen Modul, damit der Dialog überall dazupasst. */
+.zugang-sheet .zugang-text {
+    font-size: 0.88rem;
+    line-height: 1.5;
+    color: var(--text-muted);
+    margin: 0 0 14px;
+}
+
+.zugang-label {
+    display: block;
+    font-size: 0.85rem;
+    color: var(--text-muted);
+    margin-bottom: 10px;
+}
+
+.zugang-label input {
+    display: block;
+    width: 100%;
+    box-sizing: border-box;
+    margin-top: 4px;
+    padding: 11px;
+    font-family: inherit;
+    font-size: 1rem;
+    border: none;
+    border-radius: 10px;
+    background: var(--surface-2);
+    color: var(--text);
+}
+
+.zugang-meldung {
+    font-size: 0.85rem;
+    color: var(--rot-dunkel);
+    min-height: 1.2em;
+    margin: 2px 0 6px;
+}
+
+/* Solange niemand angemeldet ist, fällt das Zahnrad leicht auf. */
+.icon-btn.zugang-noetig {
+    color: var(--rot);
+}

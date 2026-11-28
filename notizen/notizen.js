@@ -1,4 +1,5 @@
 import { liste, jetzt } from "../shared/speicher.js";
+import "../shared/zugang.js"; // Anmeldedialog, hängt sich selbst ein
 import { verschiebbarMachen } from "../shared/drag-reorder.js";
 
 const NAME_STICKY_KEY = "cortasiell_notizen_name";

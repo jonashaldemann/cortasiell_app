@@ -2,6 +2,7 @@ import {
     liste,
     zustandText
 } from "../shared/speicher.js";
+import "../shared/zugang.js"; // Anmeldedialog, hängt sich selbst ein
 import {
     bekannteNamenAbonnieren,
     namenAusText,

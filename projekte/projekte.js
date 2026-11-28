@@ -1,4 +1,5 @@
 import { liste, neueId, jetzt } from "../shared/speicher.js";
+import "../shared/zugang.js"; // Anmeldedialog, hängt sich selbst ein
 import { exportProjektPdf } from "./projekte-pdf.js";
 import { verschiebbarMachen } from "../shared/drag-reorder.js";
 

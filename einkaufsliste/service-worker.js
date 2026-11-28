@@ -1,4 +1,4 @@
-const CACHE_NAME = "cortasiell-einkaufsliste-v5";
+const CACHE_NAME = "cortasiell-einkaufsliste-v6";
 
 const FILES_TO_CACHE = [
     "./",
@@ -6,6 +6,7 @@ const FILES_TO_CACHE = [
     "./style.css",
     "./einkaufsliste.js",
     "../shared/speicher.js",
+    "../shared/zugang.js",
     "./manifest.json",
     "./icons/icon-192.png",
     "./icons/icon-512.png",

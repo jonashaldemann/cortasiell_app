@@ -1,4 +1,5 @@
 import { liste, jetzt } from "../shared/speicher.js";
+import "../shared/zugang.js"; // Anmeldedialog, hängt sich selbst ein
 
 // Ohne Schema (z.B. "www.meier.ch") wird ein href sonst relativ zur
 // aktuellen Seite aufgelöst statt als externe URL geöffnet - deshalb bei

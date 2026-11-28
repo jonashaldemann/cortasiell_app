@@ -14,9 +14,11 @@
 //   kleinen Proxy, der die fehlenden CORS-Header ergänzt. In der
 //   Produktion ist das der bestehende Cloudflare-Worker, lokal der
 //   Proxy aus werkzeuge/lokaler-proxy.py.
-// - Zugriff über einen offenen Freigabelink mit Bearbeitungsrecht
-//   (public.php/dav/files/<token>/). Kein Nextcloud-Konto nötig, der
-//   Zugriff reicht nur in diesen einen Ordner.
+// - Anmeldung an einem gemeinsamen Nextcloud-Benutzer ("guest"), der
+//   nur den Datenordner sieht. Das Passwort wird einmal pro Gerät
+//   eingegeben und steht nie im Code - so liegt nichts Geheimes im
+//   öffentlichen Repo, und ein Passwortwechsel in Nextcloud sperrt
+//   sofort alle aus.
 // - Gleichzeitiges Bearbeiten: vor jedem Schreiben wird der Serverstand
 //   geholt und pro Eintrag (per id) gemergt, der neuere updatedAt
 //   gewinnt. Gelöscht wird per Grabstein (_geloescht: true), nicht durch
@@ -31,17 +33,22 @@
 // (siehe ABGLEICH_INTERVALL).
 // ============================================================
 
-// Token der Nextcloud-Freigabe für den Ordner cortasiell_app/
-// (Freigabe mit Bearbeitungsrecht, ohne Passwort). Leer = Demomodus.
-// Lässt sich pro Gerät mit localStorage["cortasiell_token"] übersteuern.
-const FREIGABE_TOKEN = "";
+// Die App meldet sich an einem gemeinsamen Nextcloud-Benutzer an
+// ("guest"), nicht an persönlichen Konten - niemand in der Familie
+// braucht ein eigenes Nextcloud-Login. Das Passwort steht bewusst NICHT
+// im Code: es wird einmal pro Gerät eingegeben und bleibt dort im
+// localStorage (siehe shared/zugang.js). Damit ist nichts Geheimes im
+// öffentlichen Repo, und der Zugang lässt sich jederzeit widerrufen,
+// indem in Nextcloud das Passwort dieses Benutzers geändert wird.
+const BENUTZER = "guest";
+const DATEN_ORDNER = "cortasiell_app";
 
 const PROXY_PRODUKTIV = "https://zeit-proxy.haldejonas.workers.dev";
 const PROXY_PORT = 8787; // siehe werkzeuge/lokaler-proxy.py
 
 const CACHE_PRAEFIX = "cortasiell_cache_";
 const DEMO_PRAEFIX = "cortasiell_demo_";
-const TOKEN_SCHLUESSEL = "cortasiell_token";
+const ZUGANG_SCHLUESSEL = "cortasiell_zugang";
 
 const ABGLEICH_INTERVALL = 30000; // ms, nur solange der Tab sichtbar ist
 const GRABSTEIN_TAGE = 30;
@@ -70,48 +77,39 @@ function proxyBasis() {
     return istLokal() ? `http://${location.hostname}:${PROXY_PORT}` : PROXY_PRODUKTIV;
 }
 
-// Zum Ausprobieren laesst sich der Token auch per Adresszeile setzen:
-//   .../kalender/?token=AbCdEf123
-// Er wandert dann in den localStorage und gilt fuer alle Module auf
-// derselben Adresse (localStorage gilt pro Herkunft, nicht pro Ordner).
-(function tokenAusAdresszeile() {
-
-    const ausUrl = new URLSearchParams(location.search).get("token");
-
-    if (ausUrl !== null) {
-
-        if (ausUrl.trim()) {
-            localStorage.setItem(TOKEN_SCHLUESSEL, ausUrl.trim());
-        } else {
-            localStorage.removeItem(TOKEN_SCHLUESSEL);
-        }
-
-        // Token wieder aus der Adresse nehmen, damit er nicht im Verlauf
-        // oder in einem geteilten Link stehen bleibt.
-        history.replaceState(null, "", location.pathname + location.hash);
-
-    }
-
-})();
-
-export function token() {
-    return (localStorage.getItem(TOKEN_SCHLUESSEL) || FREIGABE_TOKEN || "").trim();
+// Einmal angemeldet, gilt der Zugang für alle Module: localStorage gilt
+// pro Herkunft, nicht pro Unterordner.
+export function benutzername() {
+    return gespeicherterZugang().benutzer || BENUTZER;
 }
 
-export function tokenSetzen(neu) {
+function gespeicherterZugang() {
 
-    const sauber = String(neu || "").trim();
-
-    if (sauber) {
-        localStorage.setItem(TOKEN_SCHLUESSEL, sauber);
-    } else {
-        localStorage.removeItem(TOKEN_SCHLUESSEL);
+    try {
+        return JSON.parse(localStorage.getItem(ZUGANG_SCHLUESSEL) || "{}");
+    } catch (fehler) {
+        return {};
     }
 
 }
 
+export function zugangSpeichern(benutzer, passwort) {
+
+    localStorage.setItem(ZUGANG_SCHLUESSEL, JSON.stringify({
+        benutzer: String(benutzer || BENUTZER).trim() || BENUTZER,
+        passwort: String(passwort || "")
+    }));
+
+}
+
+export function zugangLoeschen() {
+    localStorage.removeItem(ZUGANG_SCHLUESSEL);
+}
+
+// Ohne hinterlegtes Passwort läuft alles gegen die Beispieldaten - so
+// lässt sich jedes Modul ansehen, ohne angemeldet zu sein.
 export function istDemo() {
-    return !token();
+    return !gespeicherterZugang().passwort;
 }
 
 // ------------------------------------------------------------
@@ -196,17 +194,62 @@ function demoSchreiben(dateiname, inhalt) {
 
 function davUrl(dateiname) {
 
-    const pfad = `public.php/dav/files/${token()}/${dateiname}`;
+    const pfad = `remote.php/dav/files/${benutzername()}/${DATEN_ORDNER}/${dateiname}`;
 
     return `${proxyBasis()}?path=${encodeURIComponent(pfad)}`;
 
 }
 
-// Eine Freigabe ohne Passwort braucht keine Zugangsdaten; manche
-// Nextcloud-Fassungen erwarten den Basic-Kopf mit dem Token als
-// Benutzernamen trotzdem, darum wird er mitgeschickt.
+// btoa() kennt nur Latin-1 und wirft bei einem Passwort mit Umlaut.
+// Basic Auth überträgt UTF-8-Bytes, also erst kodieren, dann base64.
+function basicKopf(benutzer, passwort) {
+
+    const bytes = new TextEncoder().encode(`${benutzer}:${passwort}`);
+    let roh = "";
+
+    bytes.forEach(b => { roh += String.fromCharCode(b); });
+
+    return "Basic " + btoa(roh);
+
+}
+
 function kopfzeilen(zusatz = {}) {
-    return { Authorization: "Basic " + btoa(token() + ":"), ...zusatz };
+
+    const zugang = gespeicherterZugang();
+
+    return {
+        Authorization: basicKopf(zugang.benutzer || BENUTZER, zugang.passwort || ""),
+        ...zusatz
+    };
+
+}
+
+// Prüft Zugangsdaten gegen den Datenordner, ohne sie zu speichern.
+// Gibt "ok", "falsch" (401/403) oder "fehler" zurück.
+export async function zugangPruefen(benutzer, passwort) {
+
+    const pfad = `remote.php/dav/files/${benutzer}/${DATEN_ORDNER}/`;
+
+    try {
+
+        const antwort = await fetch(`${proxyBasis()}?path=${encodeURIComponent(pfad)}`, {
+            method: "PROPFIND",
+            headers: { Authorization: basicKopf(benutzer, passwort), Depth: "0" }
+        });
+
+        if (antwort.status === 401 || antwort.status === 403) {
+            return "falsch";
+        }
+
+        return antwort.ok || antwort.status === 207 ? "ok" : "fehler";
+
+    } catch (fehler) {
+
+        console.warn("Zugang konnte nicht geprüft werden:", fehler);
+        return "fehler";
+
+    }
+
 }
 
 async function dateiLesen(dateiname) {
@@ -219,6 +262,10 @@ async function dateiLesen(dateiname) {
 
     if (antwort.status === 404) {
         return null;
+    }
+
+    if (antwort.status === 401 || antwort.status === 403) {
+        throw new Error("ANMELDUNG");
     }
 
     if (!antwort.ok) {
@@ -243,6 +290,10 @@ async function dateiSchreiben(dateiname, inhalt) {
         headers: kopfzeilen({ "Content-Type": "application/json" }),
         body: JSON.stringify(inhalt, null, 2)
     });
+
+    if (antwort.status === 401 || antwort.status === 403) {
+        throw new Error("ANMELDUNG");
+    }
 
     if (!antwort.ok) {
         throw new Error(`Speichern fehlgeschlagen (${antwort.status})`);
@@ -444,7 +495,7 @@ export function liste(dateiname) {
         } catch (fehler) {
 
             console.warn(`"${datei}" konnte nicht abgeglichen werden:`, fehler);
-            zustand = "fehler";
+            zustand = fehler.message === "ANMELDUNG" ? "anmeldung" : "fehler";
 
         }
 
@@ -561,13 +612,14 @@ export function liste(dateiname) {
 export function zustandText(zustand) {
 
     if (istDemo()) {
-        return "Demomodus – Änderungen bleiben nur in diesem Browser";
+        return "Nicht angemeldet – Beispieldaten, Änderungen bleiben in diesem Browser";
     }
 
     return {
         laden: "Lädt…",
         bereit: "Synchronisiert",
         offline: "Offline – zeigt den zuletzt geladenen Stand",
+        anmeldung: "Passwort stimmt nicht – unter ⚙ neu eingeben",
         fehler: "Nicht erreichbar – zeigt den zuletzt geladenen Stand"
     }[zustand] || "";
 
