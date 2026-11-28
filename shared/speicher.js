@@ -63,6 +63,11 @@
 // trotzdem im Code, falls die App je auf einer anderen Nextcloud läuft.
 const ZUGANGSART = "freigabe";
 
+// Liegen die JSON-Dateien nicht unmittelbar im freigegebenen Ordner,
+// sondern in einem Unterordner darin, hier dessen Name (z.B.
+// "cortasiell_app"). Leer = direkt im freigegebenen Ordner.
+const FREIGABE_UNTERORDNER = "";
+
 const FREIGABE_TOKEN = "https://231121p3noy7vr3b2no.nextcloud.hosting.zone/s/CfygGyPDgptWnB9"; // Teil nach /s/ im Freigabelink
 const BENUTZER = "gast";   // nur bei ZUGANGSART "benutzer"
 const DATEN_ORDNER = "cortasiell_app";
@@ -129,8 +134,10 @@ export function benutzername() {
 // Pfad zum Datenordner bzw. zu einer Datei darin.
 function datenPfad(benutzer, dateiname = "") {
 
+    const unterordner = FREIGABE_UNTERORDNER.trim().replace(/^\/+|\/+$/g, "");
+
     return istFreigabe()
-        ? `public.php/dav/files/${benutzer}/${dateiname}`
+        ? `public.php/dav/files/${benutzer}/${unterordner ? unterordner + "/" : ""}${dateiname}`
         : `remote.php/dav/files/${benutzer}/${DATEN_ORDNER}/${dateiname}`;
 
 }
@@ -593,6 +600,20 @@ export function liste(dateiname) {
             const vorher = sortiert(Array.isArray(serverListe) ? serverListe : []);
             const zusammen = sortiert(grabsteineAufraeumen(zusammenfuehren(vorher, eintraege)));
 
+            const serverHatNichts = serverListe === null;
+
+            if (serverHatNichts && zusammen.length === 0) {
+
+                // Nichts auf dem Server, nichts lokal: nicht schreiben.
+                // Sonst entstünden leere Dateien an einer womöglich
+                // falschen Stelle, und der eigentliche Grund (die Datei
+                // liegt woanders) bliebe unsichtbar.
+                zustand = "leer";
+                melden();
+                return;
+
+            }
+
             if (JSON.stringify(zusammen) !== JSON.stringify(vorher)) {
                 await dateiSchreiben(datei, zusammen);
             }
@@ -729,6 +750,7 @@ export function zustandText(zustand) {
         bereit: "Synchronisiert",
         offline: "Offline – zeigt den zuletzt geladenen Stand",
         anmeldung: "Passwort stimmt nicht – unter ⚙ neu eingeben",
+        leer: "Keine Daten gefunden – liegen die JSON-Dateien im freigegebenen Ordner?",
         fehler: "Nicht erreichbar – zeigt den zuletzt geladenen Stand"
     }[zustand] || "";
 
