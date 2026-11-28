@@ -1,4 +1,4 @@
-const CACHE_NAME = "cortasiell-dashboard-v4";
+const CACHE_NAME = "cortasiell-dashboard-v5";
 
 const FILES_TO_CACHE = [
     "./",
@@ -7,6 +7,8 @@ const FILES_TO_CACHE = [
     "./app.js",
     "./manifest.json",
     "./shared/theme.css",
+    "./shared/speicher.js",
+    "./shared/zugang.js",
     "./shared/fonts/nudica-light-webfont.woff2",
     "./shared/fonts/nudica-light-webfont.woff",
     "./shared/fonts/nudica-medium-webfont.woff2",

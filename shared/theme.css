@@ -261,3 +261,41 @@
 .zugang-meldung b {
     font-family: var(--font-medium);
 }
+
+/* Knöpfe im Anmeldedialog. Die Module stylen <button> jeweils selbst,
+   die Startseite nicht - deshalb hier ein eigener, überall gleicher
+   Grundstil in der Hauptfarbe. */
+.zugang-sheet button:not(.icon-btn) {
+    display: block;
+    width: 100%;
+    box-sizing: border-box;
+    margin-top: 8px;
+    padding: 12px;
+    min-height: 44px;
+    border: none;
+    border-radius: 12px;
+    background: var(--akzent-haupt);
+    color: white;
+    font-family: var(--font-medium);
+    font-size: 1rem;
+    cursor: pointer;
+}
+
+.zugang-sheet button:not(.icon-btn):hover {
+    background: var(--akzent-haupt-dunkel);
+}
+
+.zugang-sheet button:disabled {
+    opacity: 0.6;
+    cursor: default;
+}
+
+.zugang-sheet .abbrechen-button {
+    background: var(--surface);
+    color: var(--text-muted);
+    border: 1px solid var(--border);
+}
+
+.zugang-sheet .abbrechen-button:hover {
+    background: var(--surface-2);
+}

@@ -199,11 +199,11 @@ async function anmelden() {
 
 }
 
-// Zahnrad in die Kopfzeile des jeweiligen Moduls hängen - die Module
-// haben alle entweder .kopfzeile (die meisten) oder .kal-kopf (Kalender).
+// Zahnrad in die Kopfzeile hängen - die Module haben .kopfzeile (die
+// meisten) oder .kal-kopf (Kalender), die Startseite .topbar.
 function zahnradEinbauen() {
 
-    const kopf = document.querySelector(".kopfzeile, .kal-kopf");
+    const kopf = document.querySelector(".kopfzeile, .kal-kopf, .topbar");
 
     if (!kopf || document.getElementById("zugangKnopf")) {
         return;
