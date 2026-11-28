@@ -12,6 +12,15 @@ anzufassen.
 Danach läuft der Proxy auf http://localhost:8787 und shared/speicher.js
 benutzt ihn automatisch, sobald die Seite über localhost geöffnet wird.
 
+Zum Testen vom Telefon aus muss der Proxy auch im Heimnetz erreichbar
+sein - dafür die Adresse mitgeben:
+
+    python3 werkzeuge/lokaler-proxy.py 0.0.0.0
+
+Das macht den Proxy für alle Geräte im selben Netz nutzbar; sie könnten
+ihn dann ebenfalls verwenden, um die Nextcloud zu erreichen. Im eigenen
+WLAN ist das in Ordnung, in fremden Netzen besser nicht.
+
 Der Proxy speichert nichts und kennt keine Zugangsdaten - er reicht die
 Anfrage samt Authorization-Kopf unverändert an Nextcloud durch.
 """
@@ -105,7 +114,13 @@ class Server(socketserver.ThreadingTCPServer):
 
 
 if __name__ == "__main__":
-    print(f"Lokaler Nextcloud-Proxy auf http://localhost:{PORT}  ->  {NEXTCLOUD}")
+
+    import sys
+
+    adresse = sys.argv[1] if len(sys.argv) > 1 else "127.0.0.1"
+
+    print(f"Lokaler Nextcloud-Proxy auf http://{adresse}:{PORT}  ->  {NEXTCLOUD}")
     print("Beenden mit Ctrl-C.\n")
-    with Server(("127.0.0.1", PORT), Proxy) as srv:
+
+    with Server((adresse, PORT), Proxy) as srv:
         srv.serve_forever()

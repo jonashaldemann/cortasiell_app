@@ -259,22 +259,27 @@ button:hover {
 
 /* --- Ganztägige Ereignisse --- */
 
+/* Eigener, leicht abgesetzter Streifen - sonst verschwimmt er mit der
+   Kopfzeile und man sieht nicht, wo das Stundenraster anfängt. */
 .kal-ganztags {
     position: sticky;
     top: var(--kopfhoehe);
     z-index: 3;
-    background: var(--surface);
-    border-bottom: 1px solid var(--border);
+    background: var(--surface-2);
+    border-top: 1px solid var(--border);
+    border-bottom: 2px solid var(--border);
     grid-auto-rows: 20px;
     row-gap: 2px;
-    padding: 3px 0;
+    padding: 4px 0 5px;
     min-height: 0;
 }
 
 .kal-ganztags-label {
     grid-column: 1;
-    font-size: 0.65rem;
+    font-size: 0.6rem;
     color: var(--text-muted);
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
     text-align: right;
     padding-right: 6px;
     align-self: start;
@@ -389,28 +394,100 @@ button:hover {
     z-index: 9;
 }
 
+/* Griffe zum Ziehen an Anfang und Ende. Sichtbar beim Darüberfahren und
+   sobald das Ereignis ausgewählt ist - auf dem Handy gibt es kein
+   "darüberfahren", dort ist die Auswahl der einzige Weg. */
 .kal-griff {
     position: absolute;
-    left: 0;
-    right: 0;
-    bottom: 0;
-    height: 7px;
-    cursor: ns-resize;
     opacity: 0;
+    z-index: 2;
 }
 
-.kal-ereignis:hover .kal-griff {
+.kal-griff.oben,
+.kal-griff.unten {
+    left: 0;
+    right: 0;
+    height: 9px;
+    cursor: ns-resize;
+}
+
+.kal-griff.oben {
+    top: 0;
+}
+
+.kal-griff.unten {
+    bottom: 0;
+}
+
+.kal-griff.links,
+.kal-griff.rechts {
+    top: 0;
+    bottom: 0;
+    width: 10px;
+    cursor: ew-resize;
+}
+
+.kal-griff.links {
+    left: 0;
+}
+
+.kal-griff.rechts {
+    right: 0;
+}
+
+.kal-griff::after {
+    content: "";
+    position: absolute;
+    border-radius: 2px;
+    background: color-mix(in srgb, currentColor 65%, transparent);
+}
+
+.kal-griff.oben::after,
+.kal-griff.unten::after {
+    left: 50%;
+    transform: translateX(-50%);
+    width: 24px;
+    height: 3px;
+}
+
+.kal-griff.oben::after {
+    top: 1px;
+}
+
+.kal-griff.unten::after {
+    bottom: 1px;
+}
+
+.kal-griff.links::after,
+.kal-griff.rechts::after {
+    top: 50%;
+    transform: translateY(-50%);
+    width: 3px;
+    height: 60%;
+}
+
+.kal-griff.links::after {
+    left: 2px;
+}
+
+.kal-griff.rechts::after {
+    right: 2px;
+}
+
+.kal-ereignis:hover .kal-griff,
+.kal-balken:hover .kal-griff,
+.kal-ereignis.ausgewaehlt .kal-griff,
+.kal-balken.ausgewaehlt .kal-griff {
     opacity: 1;
-    background: linear-gradient(to bottom, transparent, color-mix(in srgb, var(--ev-farbe) 45%, transparent));
 }
 
 /* Ganztags-Balken (Wochen-/Tagesansicht und Monatsansicht) */
 
 .kal-balken {
+    position: relative;
     box-sizing: border-box;
     overflow: hidden;
     white-space: nowrap;
-    text-overflow: ellipsis;
     border-radius: 5px;
     padding: 0 6px;
     margin: 0 1px;
@@ -422,8 +499,54 @@ button:hover {
     cursor: pointer;
 }
 
+.kal-balken .kal-ev-titel {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
 .kal-balken.zieht {
     opacity: 0.8;
+}
+
+/* --- Ausgewähltes Ereignis --- */
+
+.kal-ereignis.ausgewaehlt,
+.kal-balken.ausgewaehlt,
+.kal-punkt-ereignis.ausgewaehlt {
+    outline: 2px solid var(--akzent-kalender-dunkel);
+    outline-offset: -2px;
+    z-index: 7;
+}
+
+.kal-punkt-ereignis.ausgewaehlt {
+    background: var(--rot-blass);
+}
+
+/* Auf Geräten ohne Maus ersetzt dieses ✕ die Entfernen-Taste. */
+.kal-weg {
+    position: absolute;
+    top: 1px;
+    right: 1px;
+    width: 18px;
+    height: 18px;
+    min-height: 0;
+    margin: 0;
+    padding: 0;
+    border-radius: 50%;
+    background: var(--akzent-kalender-dunkel);
+    color: white;
+    font-size: 0.7rem;
+    line-height: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 9;
+}
+
+.kal-weg:hover {
+    background: var(--akzent-kalender-dunkel);
 }
 
 /* ============================================================
@@ -955,4 +1078,15 @@ button:hover {
 .kal-buehne.zieht-neu .kal-punkt-ereignis,
 .kal-buehne.zieht-neu .kal-ereignis:not(.vorschau) {
     pointer-events: none;
+}
+
+/* Im Monatsraster auf dem Handy sind die Balken nur wenige Pixel hoch -
+   dort wären Griffe nicht treffbar, bearbeitet wird über die Tagesliste
+   darunter. */
+@media (max-width: 899px) {
+
+    .kal-monat-balken .kal-griff {
+        display: none;
+    }
+
 }

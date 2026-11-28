@@ -37,7 +37,7 @@
 const FREIGABE_TOKEN = "";
 
 const PROXY_PRODUKTIV = "https://zeit-proxy.haldejonas.workers.dev";
-const PROXY_LOKAL = "http://localhost:8787";
+const PROXY_PORT = 8787; // siehe werkzeuge/lokaler-proxy.py
 
 const CACHE_PRAEFIX = "cortasiell_cache_";
 const DEMO_PRAEFIX = "cortasiell_demo_";
@@ -52,12 +52,22 @@ const DEMO_SEED_URL = new URL("../demo/seed.json", import.meta.url).href;
 // Zugang
 // ------------------------------------------------------------
 
+// Entwicklung heisst: localhost - oder eine Adresse im Heimnetz, damit
+// sich die App auch vom Telefon aus gegen den Rechner testen laesst.
 function istLokal() {
-    return ["localhost", "127.0.0.1"].includes(location.hostname);
+
+    const h = location.hostname;
+
+    return h === "localhost"
+        || h === "127.0.0.1"
+        || /^192\.168\./.test(h)
+        || /^10\./.test(h)
+        || /^172\.(1[6-9]|2\d|3[01])\./.test(h);
+
 }
 
 function proxyBasis() {
-    return istLokal() ? PROXY_LOKAL : PROXY_PRODUKTIV;
+    return istLokal() ? `http://${location.hostname}:${PROXY_PORT}` : PROXY_PRODUKTIV;
 }
 
 // Zum Ausprobieren laesst sich der Token auch per Adresszeile setzen:

@@ -67,6 +67,10 @@ let gewaehlterTag = datumZuId(heute);
 let ereignisseRoh = [];
 let gelernteNamen = [];
 
+// Angeklicktes Ereignis: einmal klicken wählt aus (Griffe erscheinen,
+// Entfernen-Taste löscht), erst der zweite Klick öffnet den Editor.
+let ausgewaehltesEreignis = null;
+
 let ereignisSammlung = null;
 
 let buehneEl, periodeEl, segmentEl, statusEl;
@@ -489,6 +493,8 @@ function render() {
         renderZeitraster(ansicht === "tag" ? [datumZuId(anker)] : wochenTage());
     }
 
+    auswahlAnzeigen();
+
     const scrollEl = document.getElementById("kalZeitScroll");
 
     if (scrollEl) {
@@ -603,7 +609,10 @@ function renderZeitraster(tagIds) {
                  data-id="${escapeHtml(b.e.id)}"
                  data-modus="tage"
                  style="--ev-farbe:${ereignisFarbe(b.e)};grid-column:${b.vonIdx + 2} / span ${b.bisIdx - b.vonIdx + 1};grid-row:${b.zeile + 1}"
-                 title="${escapeHtml(b.e.titel)}">${escapeHtml(b.e.titel)}</div>
+                 title="${escapeHtml(b.e.titel)}">
+                <span class="kal-ev-titel">${escapeHtml(b.e.titel)}</span>
+                ${balkenGriffeHtml(b, vonId)}
+            </div>
         `).join("");
 
     const stundenHtml =
@@ -651,7 +660,8 @@ function renderTagspalte(liste, tagId) {
                  title="${escapeHtml(zeitText + " " + t.titel)}">
                 <span class="kal-ev-titel">${escapeHtml(t.titel)}</span>
                 <span class="kal-ev-zeit">${zeitText}</span>
-                <div class="kal-griff" data-modus="groesse"></div>
+                <div class="kal-griff oben" data-modus="groesse-anfang"></div>
+                <div class="kal-griff unten" data-modus="groesse-ende"></div>
             </div>
         `;
 
@@ -763,7 +773,7 @@ function monatsBalkenFuellen(liste, start, wochen) {
 
         const balkenHtml = platziert
             .filter(b => b.zeile < sichtbareZeilen)
-            .map(b => monatsEintragHtml(b))
+            .map(b => monatsEintragHtml(b, wochenStartId))
             .join("");
 
         const versteckt = {};
@@ -786,7 +796,22 @@ function monatsBalkenFuellen(liste, start, wochen) {
 
 }
 
-function monatsEintragHtml(b) {
+// Griffe zum Verlängern/Verkürzen eines ganztägigen Balkens. Ein Balken,
+// der am Rand der Woche abgeschnitten ist, bekommt dort keinen Griff -
+// er gehörte zu einem Datum, das hier gar nicht sichtbar ist.
+function balkenGriffeHtml(b, fensterVonId) {
+
+    const beginntHier = idPlus(fensterVonId, b.vonIdx) === b.e.vonId;
+    const endetHier = idPlus(fensterVonId, b.bisIdx) === b.e.bisId;
+
+    return [
+        beginntHier ? `<div class="kal-griff links" data-modus="tage-anfang"></div>` : "",
+        endetHier ? `<div class="kal-griff rechts" data-modus="tage-ende"></div>` : ""
+    ].join("");
+
+}
+
+function monatsEintragHtml(b, wochenStartId) {
 
     const stil = `--ev-farbe:${ereignisFarbe(b.e)};grid-column:${b.vonIdx + 1} / span ${b.bisIdx - b.vonIdx + 1};grid-row:${b.zeile + 1}`;
 
@@ -794,7 +819,10 @@ function monatsEintragHtml(b) {
 
         return `
             <div class="kal-balken" data-id="${escapeHtml(b.e.id)}" data-modus="tage"
-                 style="${stil}" title="${escapeHtml(b.e.titel)}">${escapeHtml(b.e.titel)}</div>
+                 style="${stil}" title="${escapeHtml(b.e.titel)}">
+                <span class="kal-ev-titel">${escapeHtml(b.e.titel)}</span>
+                ${balkenGriffeHtml(b, wochenStartId)}
+            </div>
         `;
 
     }
@@ -892,6 +920,7 @@ function aufTaste(e) {
     if (e.key === "Escape") {
         schliesseEditor();
         hilfeSchliessen();
+        auswahlSetzen(null);
         return;
     }
 
@@ -902,6 +931,14 @@ function aufTaste(e) {
     const editorOffen = !document.getElementById("ereignisOverlay").classList.contains("hidden");
 
     if (editorOffen) {
+        return;
+    }
+
+    // "Entfernen" heisst auf Schweizer Tastaturen Backspace, auf anderen
+    // Delete - beide sollen das ausgewählte Ereignis löschen.
+    if ((e.key === "Backspace" || e.key === "Delete") && ausgewaehltesEreignis) {
+        e.preventDefault();
+        ausgewaehltesLoeschen();
         return;
     }
 
@@ -958,6 +995,67 @@ function interaktionVerdrahten() {
 
 }
 
+function auswahlSetzen(id) {
+
+    if (ausgewaehltesEreignis === id) {
+        return;
+    }
+
+    ausgewaehltesEreignis = id;
+    auswahlAnzeigen();
+
+}
+
+// Die Auswahl überlebt jedes Neuzeichnen: render() baut die Bühne per
+// innerHTML neu auf, die Klasse muss danach wieder gesetzt werden.
+function auswahlAnzeigen() {
+
+    buehneEl.querySelectorAll(".ausgewaehlt").forEach(el => el.classList.remove("ausgewaehlt"));
+    document.getElementById("kalWegKnopf")?.remove();
+
+    if (!ausgewaehltesEreignis) {
+        return;
+    }
+
+    const teile = [...buehneEl.querySelectorAll(`[data-id="${CSS.escape(ausgewaehltesEreignis)}"]`)];
+
+    teile.forEach(el => el.classList.add("ausgewaehlt"));
+
+    // Auf dem Handy gibt es keine Entfernen-Taste - dort bekommt das
+    // ausgewählte Ereignis ein kleines ✕.
+    if (teile.length > 0 && window.matchMedia("(hover: none)").matches) {
+
+        const knopf = document.createElement("button");
+
+        knopf.id = "kalWegKnopf";
+        knopf.className = "kal-weg";
+        knopf.type = "button";
+        knopf.textContent = "✕";
+        knopf.title = "Ereignis löschen";
+        knopf.addEventListener("click", e => {
+            e.stopPropagation();
+            ausgewaehltesLoeschen();
+        });
+
+        teile[teile.length - 1].appendChild(knopf);
+
+    }
+
+}
+
+function ausgewaehltesLoeschen() {
+
+    const e = findeEreignis(ausgewaehltesEreignis);
+
+    if (!e || !confirm(`"${e.titel}" wirklich löschen?`)) {
+        return;
+    }
+
+    ereignisSammlung.loeschen(e.id);
+    auswahlSetzen(null);
+
+}
+
 function findeEreignis(id) {
     return alleEreignisse().find(e => String(e.id) === String(id)) || null;
 }
@@ -980,9 +1078,21 @@ function aufKlick(e) {
     const eintrag = e.target.closest("[data-id]");
 
     if (eintrag) {
-        ereignisOeffnen(eintrag.dataset.id);
+
+        // Erster Klick wählt nur aus (Griffe erscheinen, Entfernen-Taste
+        // löscht), der zweite öffnet den Editor - damit ein Fehlklick
+        // nicht gleich einen Dialog aufreisst.
+        if (ausgewaehltesEreignis === eintrag.dataset.id) {
+            ereignisOeffnen(eintrag.dataset.id);
+        } else {
+            auswahlSetzen(eintrag.dataset.id);
+        }
+
         return;
+
     }
+
+    auswahlSetzen(null);
 
     const tagkopf = e.target.closest("[data-tagkopf]");
 
@@ -1027,6 +1137,13 @@ function aufKlick(e) {
 
 function aufDoppelklick(e) {
 
+    const eintrag = e.target.closest("[data-id]");
+
+    if (eintrag) {
+        ereignisOeffnen(eintrag.dataset.id);
+        return;
+    }
+
     const zelle = e.target.closest("[data-zelle]");
 
     if (zelle) {
@@ -1059,11 +1176,12 @@ function aufZeigerAbwaerts(e) {
     zug = {
         el,
         ereignis,
-        modus: e.target.closest(".kal-griff") ? "groesse" : el.dataset.modus,
+        modus: (e.target.closest(".kal-griff") || el).dataset.modus,
         zeigerId: e.pointerId,
         startX: e.clientX,
         startY: e.clientY,
         startDatum: datumUnterZeiger(e) || ereignis.vonId,
+        letztesDatum: null,
         dauer: ereignis.bisMin - ereignis.vonMin,
         aktiv: false,
         verschoben: false,
@@ -1088,6 +1206,13 @@ function zugAktivieren() {
     zug.aktiv = true;
     zug.el.classList.add("zieht");
     zug.el.style.pointerEvents = "none";
+
+    // Beim Ziehen über das Raster darf kein anderer Balken die Suche nach
+    // dem Datum unter dem Zeiger verdecken (siehe datumUnterZeiger).
+    if (zug.modus === "tage" || zug.modus === "tage-anfang" || zug.modus === "tage-ende") {
+        buehneEl.classList.add("zieht-neu");
+    }
+
     navigator.vibrate?.(8);
 
 }
@@ -1148,7 +1273,7 @@ function zugZielBerechnen(e, dx, dy) {
     const alt = zug.ereignis;
     const raster = m => Math.round(m / RASTER_MINUTEN) * RASTER_MINUTEN;
 
-    if (zug.modus === "groesse") {
+    if (zug.modus === "groesse-ende") {
 
         const bisMin = Math.max(
             alt.vonMin + RASTER_MINUTEN,
@@ -1157,6 +1282,50 @@ function zugZielBerechnen(e, dx, dy) {
 
         zug.ziel = { vonId: alt.vonId, bisId: alt.bisId, vonMin: alt.vonMin, bisMin };
         zug.el.style.height = ((bisMin - alt.vonMin) / 1440) * 100 + "%";
+
+        return;
+
+    }
+
+    if (zug.modus === "groesse-anfang") {
+
+        const vonMin = Math.min(
+            alt.bisMin - RASTER_MINUTEN,
+            Math.max(0, raster(alt.vonMin + dy / pixelProMinute()))
+        );
+
+        zug.ziel = { vonId: alt.vonId, bisId: alt.bisId, vonMin, bisMin: alt.bisMin };
+        zug.el.style.top = (vonMin / 1440) * 100 + "%";
+        zug.el.style.height = ((alt.bisMin - vonMin) / 1440) * 100 + "%";
+
+        return;
+
+    }
+
+    // Ganztägigen Balken am Anfang oder am Ende verlängern/verkürzen.
+    // Statt den Balken selbst zu verschieben, werden die betroffenen Tage
+    // hervorgehoben - im Monatsraster kann sich ein Balken sonst über
+    // mehrere Wochenzeilen erstrecken und liesse sich gar nicht sinnvoll
+    // mitziehen.
+    if (zug.modus === "tage-anfang" || zug.modus === "tage-ende") {
+
+        // Findet sich unter dem Zeiger kein Datum (z.B. ausserhalb des
+        // Rasters), bleibt das Ziel wie es war - ein Rückfall auf den
+        // Ereignisanfang hätte den Balken sonst auf einen Tag verkürzt.
+        const datum = datumUnterZeiger(e) || zug.letztesDatum;
+
+        if (!datum) {
+            return;
+        }
+
+        zug.letztesDatum = datum;
+
+        const ziel = zug.modus === "tage-anfang"
+            ? { vonId: tageZwischen(datum, alt.bisId) >= 0 ? datum : alt.bisId, bisId: alt.bisId }
+            : { vonId: alt.vonId, bisId: tageZwischen(alt.vonId, datum) >= 0 ? datum : alt.vonId };
+
+        zug.ziel = { ...ziel, vonMin: alt.vonMin, bisMin: alt.bisMin };
+        tageHervorheben(ziel.vonId, ziel.bisId);
 
         return;
 
@@ -1256,6 +1425,10 @@ function zugAufraeumen(z) {
     z.el.style.pointerEvents = "";
     z.el.style.transform = "";
     z.el.style.height = "";
+    z.el.style.top = "";
+
+    buehneEl.classList.remove("zieht-neu");
+    buehneEl.querySelectorAll(".auswahl").forEach(el => el.classList.remove("auswahl"));
 
 }
 
@@ -1418,8 +1591,13 @@ function neuVorschauZeichnen() {
 }
 
 function neuAuswahlZeichnen() {
+    tageHervorheben(neuZug.bereich.vonId, neuZug.bereich.bisId);
+}
 
-    const { vonId, bisId } = neuZug.bereich;
+// Hebt die Tage von..bis in der Monats- und in der Ganztags-Zeile hervor.
+// Wird beim Aufziehen eines neuen Ereignisses und beim Ziehen an den
+// Enden eines ganztägigen Balkens benutzt.
+function tageHervorheben(vonId, bisId) {
 
     buehneEl.querySelectorAll(".auswahl").forEach(el => el.classList.remove("auswahl"));
 
