@@ -92,7 +92,11 @@ class Proxy(http.server.BaseHTTPRequestHandler):
         except urllib.error.HTTPError as fehler:
             self.antwort(fehler.code, fehler.read(), fehler.headers.get("Content-Type"))
         except Exception as fehler:
-            self.antwort(502, str(fehler).encode("utf-8"))
+            # Typ mitgeben - "timed out" und "Name or service not known"
+            # brauchen ganz verschiedene Gegenmassnahmen.
+            text = f"{type(fehler).__name__}: {fehler}"
+            print("  FEHLER", text, flush=True)
+            self.antwort(502, text.encode("utf-8"))
 
     def antwort(self, status, koerper, content_type=None):
 
@@ -109,7 +113,7 @@ class Proxy(http.server.BaseHTTPRequestHandler):
             self.wfile.write(koerper)
 
     def log_message(self, format, *args):
-        print(f"  {self.command:9s} {self.path[:110]}")
+        print(f"  {self.command:9s} {self.path[:110]}", flush=True)
 
 
 for methode in METHODEN:

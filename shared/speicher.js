@@ -63,7 +63,7 @@
 // trotzdem im Code, falls die App je auf einer anderen Nextcloud läuft.
 const ZUGANGSART = "freigabe";
 
-const FREIGABE_TOKEN = ""; // Teil nach /s/ im Freigabelink
+const FREIGABE_TOKEN = "JAQHtfKLDLjaxHY"; // Teil nach /s/ im Freigabelink
 const BENUTZER = "gast";   // nur bei ZUGANGSART "benutzer"
 const DATEN_ORDNER = "cortasiell_app";
 
@@ -107,10 +107,23 @@ export function istFreigabe() {
     return ZUGANGSART === "freigabe";
 }
 
+// Nimmt den Token auch dann an, wenn der ganze Freigabelink eingefügt
+// wurde, und entfernt Leerzeichen oder Zeilenumbrüche aus dem Kopieren -
+// die machten den Aufruf sonst ungültig ("URL can't contain control
+// characters") und endeten in einem nichtssagenden Status 502.
+function tokenBereinigen(roh) {
+
+    const text = String(roh || "").trim();
+    const nachSchraegstrich = text.split("/s/").pop();
+
+    return nachSchraegstrich.split(/[?#\s]/)[0].replace(/\/+$/, "");
+
+}
+
 // Bei einer Freigabe ist der Token der Benutzername - so erwartet es
 // Nextcloud bei Basic Auth auf public.php/dav.
 export function benutzername() {
-    return istFreigabe() ? FREIGABE_TOKEN : (gespeicherterZugang().benutzer || BENUTZER);
+    return istFreigabe() ? tokenBereinigen(FREIGABE_TOKEN) : (gespeicherterZugang().benutzer || BENUTZER);
 }
 
 // Pfad zum Datenordner bzw. zu einer Datei darin.
@@ -312,7 +325,16 @@ export async function zugangPruefen(benutzer, passwort) {
         return { art: "kein-ordner", status: 404 };
     }
 
-    return { art: "status", status: antwort.status };
+    // Unerwarteter Status: den Anfang der Antwort mitgeben, dort steht
+    // in der Regel der eigentliche Grund (der lokale Proxy legt bei
+    // Status 502 die Fehlermeldung hinein).
+    const text = await antwort.text().catch(() => "");
+
+    return {
+        art: "status",
+        status: antwort.status,
+        grund: text.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim().slice(0, 200)
+    };
 
 }
 

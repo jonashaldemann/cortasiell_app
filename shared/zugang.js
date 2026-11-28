@@ -188,7 +188,8 @@ async function anmelden() {
     }
 
     if (ergebnis.art === "status") {
-        meldung.textContent = `Nextcloud antwortet mit Status ${ergebnis.status}.`;
+        meldung.textContent = `Status ${ergebnis.status}` +
+            (ergebnis.grund ? ` – ${ergebnis.grund}` : "") + ".";
         return;
     }
 
