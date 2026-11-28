@@ -1007,8 +1007,12 @@ button:hover {
         display: none;
     }
 
-    .kal-balken,
-    .kal-punkt-ereignis {
+    /* Nur im Monatsraster: 7 Spalten auf Handybreite lassen keinen
+       lesbaren Text zu, dort sind es dünne Farbstreifen, die Titel stehen
+       in der Tagesliste darunter. Die Ganztags-Zeile in Tag/Woche behält
+       ihre Beschriftung. */
+    .kal-monat-balken .kal-balken,
+    .kal-monat-balken .kal-punkt-ereignis {
         font-size: 0;
         line-height: 5px;
         padding: 0;
@@ -1016,7 +1020,7 @@ button:hover {
         background: var(--ev-farbe);
     }
 
-    .kal-punkt-ereignis .kal-punkt {
+    .kal-monat-balken .kal-punkt-ereignis .kal-punkt {
         display: none;
     }
 
@@ -1087,6 +1091,38 @@ button:hover {
 
     .kal-monat-balken .kal-griff {
         display: none;
+    }
+
+}
+
+/* Auf Geräten ohne Maus gibt es kein "Darüberfahren": Die Griffe
+   erscheinen erst nach dem Auswählen - dann aber fingertauglich gross
+   und ohne dass der Browser die Berührung fürs Scrollen abfängt. */
+@media (hover: none) {
+
+    .kal-ereignis.ausgewaehlt .kal-griff.oben,
+    .kal-ereignis.ausgewaehlt .kal-griff.unten {
+        height: 18px;
+    }
+
+    .kal-balken.ausgewaehlt .kal-griff.links,
+    .kal-balken.ausgewaehlt .kal-griff.rechts {
+        width: 24px;
+    }
+
+    .kal-griff.oben::after,
+    .kal-griff.unten::after {
+        width: 32px;
+        height: 4px;
+    }
+
+    .kal-griff.links::after,
+    .kal-griff.rechts::after {
+        width: 4px;
+    }
+
+    .ausgewaehlt .kal-griff {
+        touch-action: none;
     }
 
 }

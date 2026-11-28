@@ -334,9 +334,16 @@ function alleEreignisse() {
 
         const e = normalisiert(roh);
 
-        if (e) {
-            liste.push(e);
+        if (!e) {
+            return;
         }
+
+        if (zugVorschau && zugVorschau.id === e.id) {
+            liste.push({ ...e, vonId: zugVorschau.vonId, bisId: zugVorschau.bisId });
+            return;
+        }
+
+        liste.push(e);
 
     });
 
@@ -569,18 +576,7 @@ function renderZeitraster(tagIds) {
     const vonId = tagIds[0];
     const bisId = tagIds[tagIds.length - 1];
 
-    // Balken (ganztägig/mehrtägig), auf das sichtbare Fenster zugeschnitten
-    const balken = liste
-        .filter(istBalken)
-        .filter(e => tageZwischen(e.vonId, bisId) >= 0 && tageZwischen(vonId, e.bisId) >= 0)
-        .map(e => ({
-            e,
-            vonIdx: Math.max(0, tageZwischen(vonId, e.vonId)),
-            bisIdx: Math.min(spalten - 1, tageZwischen(vonId, e.bisId))
-        }));
-
-    const platziert = zeilenZuweisen(balken);
-    const zeilen = Math.max(1, ...platziert.map(b => b.zeile + 1));
+    zeitrasterTage = tagIds;
 
     const kopfHtml = `<div class="kal-zeitspalte-kopf"></div>` + tagIds.map(id => {
 
@@ -600,21 +596,7 @@ function renderZeitraster(tagIds) {
 
     }).join("");
 
-    const ganztagsHtml =
-        `<div class="kal-ganztags-label" style="grid-row:1 / span ${zeilen}">ganztägig</div>` +
-        tagIds.map((id, i) =>
-            `<div class="kal-ganztags-fuell" data-datum="${id}" style="grid-column:${i + 2};grid-row:1 / span ${zeilen}"></div>`
-        ).join("") +
-        platziert.map(b => `
-            <div class="kal-balken"
-                 data-id="${escapeHtml(b.e.id)}"
-                 data-modus="tage"
-                 style="--ev-farbe:${ereignisFarbe(b.e)};grid-column:${b.vonIdx + 2} / span ${b.bisIdx - b.vonIdx + 1};grid-row:${b.zeile + 1}"
-                 title="${escapeHtml(b.e.titel)}">
-                <span class="kal-ev-titel">${escapeHtml(b.e.titel)}</span>
-                ${balkenGriffeHtml(b, vonId)}
-            </div>
-        `).join("");
+    const ganztagsHtml = ganztagsBereichHtml(liste, tagIds);
 
     const stundenHtml =
         `<div class="kal-stundenspalte">` +
@@ -633,6 +615,70 @@ function renderZeitraster(tagIds) {
             </div>
         </div>
     `;
+
+}
+
+// Ganztags-Zeile der Tages-/Wochenansicht. Eigene Funktion, weil sie
+// während des Ziehens eines Balkens allein neu gezeichnet wird.
+function ganztagsBereichHtml(liste, tagIds) {
+
+    const spalten = tagIds.length;
+    const vonId = tagIds[0];
+    const bisId = tagIds[spalten - 1];
+
+    // Balken (ganztägig/mehrtägig), auf das sichtbare Fenster zugeschnitten
+    const balken = liste
+        .filter(istBalken)
+        .filter(e => tageZwischen(e.vonId, bisId) >= 0 && tageZwischen(vonId, e.bisId) >= 0)
+        .map(e => ({
+            e,
+            vonIdx: Math.max(0, tageZwischen(vonId, e.vonId)),
+            bisIdx: Math.min(spalten - 1, tageZwischen(vonId, e.bisId))
+        }));
+
+    const platziert = zeilenZuweisen(balken);
+    const zeilen = Math.max(1, ...platziert.map(b => b.zeile + 1));
+
+    return `<div class="kal-ganztags-label" style="grid-row:1 / span ${zeilen}">ganztägig</div>` +
+        tagIds.map((id, i) =>
+            `<div class="kal-ganztags-fuell" data-datum="${id}" style="grid-column:${i + 2};grid-row:1 / span ${zeilen}"></div>`
+        ).join("") +
+        platziert.map(b => `
+            <div class="kal-balken"
+                 data-id="${escapeHtml(b.e.id)}"
+                 data-modus="tage"
+                 style="--ev-farbe:${ereignisFarbe(b.e)};grid-column:${b.vonIdx + 2} / span ${b.bisIdx - b.vonIdx + 1};grid-row:${b.zeile + 1}"
+                 title="${escapeHtml(b.e.titel)}">
+                <span class="kal-ev-titel">${escapeHtml(b.e.titel)}</span>
+                ${balkenGriffeHtml(b, vonId)}
+            </div>
+        `).join("");
+
+}
+
+// Nur die Balken neu zeichnen - in Tag/Woche die Ganztags-Zeile, im
+// Monat das Balkenraster. Wird beim Ziehen eines Balkens bei jeder
+// Bewegung aufgerufen; alleEreignisse() liefert dann schon die
+// Zieldaten (siehe zugVorschau).
+function balkenNeuZeichnen() {
+
+    const liste = alleEreignisse();
+
+    if (ansicht === "monat" && monatsZustand) {
+        monatsBalkenFuellen(liste, monatsZustand.start, monatsZustand.wochen);
+    } else {
+        const bereich = buehneEl.querySelector(".kal-ganztags");
+        if (bereich) {
+            bereich.innerHTML = ganztagsBereichHtml(liste, zeitrasterTage);
+        }
+    }
+
+    auswahlAnzeigen();
+
+    if (zug) {
+        buehneEl.querySelectorAll(`[data-id="${CSS.escape(zug.ereignis.id)}"]`)
+            .forEach(el => el.classList.add("zieht"));
+    }
 
 }
 
@@ -731,6 +777,7 @@ function renderMonat() {
         </div>
     `;
 
+    monatsZustand = { start, wochen };
     monatsBalkenFuellen(liste, start, wochen);
 
 }
@@ -966,6 +1013,12 @@ function aufTaste(e) {
 // Zeigerbedienung: antippen, ziehen, wischen
 // ============================================================
 
+// Während ein Balken gezogen wird, zeigt die Ansicht ihn schon mit den
+// Zieldaten - alleEreignisse() tauscht sie für genau dieses Ereignis ein.
+let zugVorschau = null;    // { id, vonId, bisId }
+let zeitrasterTage = [];   // zuletzt gezeichnete Tage in Tag/Woche
+let monatsZustand = null;  // { start, wochen } der Monatsansicht
+
 let zug = null;        // bestehendes Ereignis verschieben / Dauer ändern
 let neuZug = null;     // neues Ereignis durch Aufziehen einer Fläche
 let klickSperre = false;
@@ -1192,9 +1245,16 @@ function aufZeigerAbwaerts(e) {
     };
 
     // Auf dem Handy erst nach kurzem Halten ziehen, damit normales
-    // Scrollen und Wischen weiter funktionieren.
-    if (e.pointerType === "touch") {
+    // Scrollen und Wischen weiter funktionieren. Ausnahme: der Griff
+    // eines bereits ausgewählten Ereignisses - der ist nur dann sichtbar,
+    // wer ihn anfasst, will ziehen.
+    const amGriffDesAusgewaehlten =
+        e.target.closest(".kal-griff") && ausgewaehltesEreignis === ereignis.id;
+
+    if (e.pointerType === "touch" && !amGriffDesAusgewaehlten) {
         zug.timer = setTimeout(zugAktivieren, 350);
+    } else if (e.pointerType === "touch") {
+        zugAktivieren();
     }
 
 }
@@ -1327,7 +1387,8 @@ function zugZielBerechnen(e, dx, dy) {
             : { vonId: alt.vonId, bisId: tageZwischen(alt.vonId, datum) >= 0 ? datum : alt.vonId };
 
         zug.ziel = { ...ziel, vonMin: alt.vonMin, bisMin: alt.bisMin };
-        tageHervorheben(ziel.vonId, ziel.bisId);
+        zugVorschau = { id: alt.id, vonId: ziel.vonId, bisId: ziel.bisId };
+        balkenNeuZeichnen();
 
         return;
 
@@ -1355,7 +1416,14 @@ function zugZielBerechnen(e, dx, dy) {
 
     } else {
 
-        zug.el.style.transform = `translate(${dx}px, ${dy}px)`;
+        // Ganztägiger Balken verschieben: nicht den Knoten mitschleppen,
+        // sondern den Balken an der Zielstelle zeichnen - im Monatsraster
+        // kann er sich dabei über mehrere Wochenzeilen erstrecken.
+        zugVorschau = { id: alt.id, vonId: ziel.vonId, bisId: ziel.bisId };
+        zug.ziel = ziel;
+        balkenNeuZeichnen();
+
+        return;
 
     }
 
@@ -1380,8 +1448,17 @@ function aufZeigerAufwaerts(e) {
     clearTimeout(beendet.timer);
     zugAufraeumen(beendet);
 
+    const hatteVorschau = zugVorschau !== null;
+    zugVorschau = null;
+
     if (!beendet.aktiv || !beendet.verschoben || !beendet.ziel) {
+
+        if (hatteVorschau) {
+            render();
+        }
+
         return;
+
     }
 
     // Nach einem Ziehen darf der folgende Klick nicht noch den Editor öffnen.
@@ -1406,9 +1483,11 @@ function aufZeigerAufwaerts(e) {
 function zugVerwerfen() {
 
     if (neuZug) {
-        neuZugAufraeumen();
+        neuZugAufraeumen(neuZug);
         neuZug = null;
     }
+
+    zugVorschau = null;
 
     if (!zug) {
         return;
