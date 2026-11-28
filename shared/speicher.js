@@ -52,6 +52,15 @@
 // im localStorage des jeweiligen Geräts (siehe shared/zugang.js). Damit
 // liegt nichts Geheimes im öffentlichen Repo, und der Zugang lässt sich
 // jederzeit widerrufen, indem das Passwort geändert wird.
+//
+// Warum hier "freigabe" steht: Diese Nextcloud läuft als Managed
+// Nextcloud bei hosting.de. Dort gibt es keinen Nextcloud-Admin und
+// kein occ, und die Zwei-Faktor-Anmeldung ist global erzwungen, ohne
+// Ausnahme für einzelne Benutzer oder Gruppen - das bleibt bewusst so.
+// Ein gemeinsames Konto wie "gast" wäre damit unbrauchbar, weil
+// Nextcloud bei aktiver 2FA das Kontopasswort für WebDAV sperrt.
+// Freigabelinks sind von der 2FA nicht betroffen. "benutzer" bleibt
+// trotzdem im Code, falls die App je auf einer anderen Nextcloud läuft.
 const ZUGANGSART = "freigabe";
 
 const FREIGABE_TOKEN = ""; // Teil nach /s/ im Freigabelink
