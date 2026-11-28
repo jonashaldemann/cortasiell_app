@@ -27,6 +27,7 @@ Anfrage samt Authorization-Kopf unverändert an Nextcloud durch.
 
 import http.server
 import socketserver
+import ssl
 import time
 import urllib.error
 import urllib.parse
@@ -36,6 +37,24 @@ PORT = 8787
 NEXTCLOUD = "https://231121p3noy7vr3b2no.nextcloud.hosting.zone"
 
 METHODEN = ["GET", "POST", "PUT", "MKCOL", "PROPFIND", "DELETE", "OPTIONS"]
+
+
+def ssl_kontext():
+    """Zertifikate für die HTTPS-Verbindung zu Nextcloud.
+
+    Das Python von python.org bringt auf dem Mac keine Wurzelzertifikate
+    mit - es benutzt nicht den Schlüsselbund des Systems, sondern will,
+    dass man nach der Installation einmal "Install Certificates.command"
+    ausführt. Ohne das scheitert jede HTTPS-Verbindung mit
+    CERTIFICATE_VERIFY_FAILED. Das Paket certifi liegt aber meist
+    trotzdem daneben - dann nehmen wir dessen Sammlung direkt.
+    """
+
+    try:
+        import certifi
+        return ssl.create_default_context(cafile=certifi.where())
+    except ImportError:
+        return ssl.create_default_context()
 
 # Kopfzeilen, die weitergereicht werden - alles andere (Host, Origin,
 # Referer ...) wird bewusst weggelassen.
@@ -93,7 +112,7 @@ class Proxy(http.server.BaseHTTPRequestHandler):
             # sonst unnötig verwirrend.
             for versuch in (1, 2):
                 try:
-                    with urllib.request.urlopen(req, timeout=30) as res:
+                    with urllib.request.urlopen(req, timeout=30, context=KONTEXT) as res:
                         self.antwort(res.status, res.read(), res.headers.get("Content-Type"))
                     return
                 except urllib.error.HTTPError:
@@ -109,6 +128,11 @@ class Proxy(http.server.BaseHTTPRequestHandler):
             # Typ mitgeben - "timed out" und "Name or service not known"
             # brauchen ganz verschiedene Gegenmassnahmen.
             text = f"{type(fehler).__name__}: {fehler}"
+
+            if "CERTIFICATE_VERIFY_FAILED" in str(fehler):
+                text += (" | Diesem Python fehlen die Wurzelzertifikate."
+                         " Einmal \"Install Certificates.command\" im"
+                         " Python-Ordner unter /Applications ausführen.")
             print("  FEHLER", text, flush=True)
             self.antwort(502, text.encode("utf-8"))
 
@@ -140,13 +164,23 @@ class Server(socketserver.ThreadingTCPServer):
     daemon_threads = True
 
 
+KONTEXT = ssl_kontext()
+
+
 if __name__ == "__main__":
 
     import sys
 
     adresse = sys.argv[1] if len(sys.argv) > 1 else "127.0.0.1"
 
+    try:
+        import certifi
+        zertifikate = "certifi"
+    except ImportError:
+        zertifikate = "Python-Standard"
+
     print(f"Lokaler Nextcloud-Proxy auf http://{adresse}:{PORT}  ->  {NEXTCLOUD}")
+    print(f"Zertifikate: {zertifikate}")
     print("Beenden mit Ctrl-C.\n")
 
     with Server((adresse, PORT), Proxy) as srv:
