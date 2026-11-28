@@ -16,6 +16,7 @@
 import {
     benutzername,
     istDemo,
+    istLokal,
     zugangLoeschen,
     zugangPruefen,
     zugangSpeichern
@@ -46,16 +47,16 @@ function overlayBauen() {
                 <button type="button" class="icon-btn" data-zu>✕</button>
             </div>
             <p class="zugang-text">
-                Die App speichert ihre Daten in deiner Nextcloud. Das
-                Passwort wird nur auf diesem Gerät hinterlegt – einmal
-                eintippen, danach nie wieder.
+                Die App speichert ihre Daten in der Nextcloud. Das Passwort
+                wird nur auf diesem Gerät hinterlegt – einmal eintippen,
+                danach nie wieder.
             </p>
             <label class="zugang-label">
                 Benutzer
                 <input type="text" id="zugangBenutzer" autocomplete="username" spellcheck="false">
             </label>
             <label class="zugang-label">
-                Passwort
+                Passwort <span class="zugang-hinweis">– bei aktiver Zwei-Faktor-Anmeldung ein App-Passwort</span>
                 <input type="password" id="zugangPasswort" autocomplete="current-password">
             </label>
             <p class="zugang-meldung" id="zugangMeldung"></p>
@@ -134,15 +135,41 @@ async function anmelden() {
 
     knopf.disabled = false;
 
-    if (ergebnis === "falsch") {
-        // Nextcloud bremst nach mehreren Fehlversuchen absichtlich aus -
-        // dann dauert auch ein richtiges Passwort plötzlich lange.
-        meldung.textContent = "Benutzer oder Passwort stimmt nicht.";
+    if (ergebnis.art === "app-passwort") {
+        meldung.innerHTML =
+            "Für diesen Benutzer ist die Anmeldung mit dem Kontopasswort gesperrt " +
+            "(Zwei-Faktor-Anmeldung). Erstelle in Nextcloud als <b>" + benutzer + "</b> " +
+            "unter <b>Einstellungen → Sicherheit → Geräte &amp; Sitzungen</b> ein " +
+            "App-Passwort und gib dieses hier ein.";
         return;
     }
 
-    if (ergebnis === "fehler") {
-        meldung.textContent = "Nextcloud ist gerade nicht erreichbar.";
+    if (ergebnis.art === "falsch") {
+        // Nextcloud bremst nach mehreren Fehlversuchen absichtlich aus -
+        // dann dauert auch ein richtiges Passwort plötzlich lange.
+        meldung.textContent =
+            "Benutzer oder Passwort stimmt nicht. Ist für diesen Benutzer die " +
+            "Zwei-Faktor-Anmeldung aktiv, braucht es statt des Kennworts ein " +
+            "App-Passwort (Nextcloud: Einstellungen → Sicherheit).";
+        return;
+    }
+
+    if (ergebnis.art === "kein-ordner") {
+        meldung.textContent =
+            "Anmeldung hat geklappt, aber der Ordner ist für diesen Benutzer nicht " +
+            "sichtbar. Wurde die Freigabe von " + benutzer + " schon angenommen?";
+        return;
+    }
+
+    if (ergebnis.art === "netz") {
+        meldung.textContent = istLokal()
+            ? "Keine Verbindung zum lokalen Proxy – läuft werkzeuge/lokaler-proxy.py?"
+            : "Keine Verbindung zu Nextcloud.";
+        return;
+    }
+
+    if (ergebnis.art === "status") {
+        meldung.textContent = `Nextcloud antwortet mit Status ${ergebnis.status}.`;
         return;
     }
 

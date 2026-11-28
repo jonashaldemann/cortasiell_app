@@ -75,6 +75,15 @@ class Proxy(http.server.BaseHTTPRequestHandler):
 
         kopf = {k: v for k, v in self.headers.items() if k.lower() in DURCHREICHEN}
 
+        # Ohne browserartigen User-Agent stufen manche Hosting-Firewalls
+        # die Anfrage als Bot ein und blocken sie (gleiche Erfahrung wie
+        # im Cloudflare-Worker der buero-app).
+        kopf["User-Agent"] = (
+            "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 "
+            "(KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36"
+        )
+        kopf["Accept"] = "*/*"
+
         req = urllib.request.Request(ziel, data=koerper, method=self.command, headers=kopf)
 
         try:

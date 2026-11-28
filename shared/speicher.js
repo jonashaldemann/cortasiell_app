@@ -61,7 +61,7 @@ const DEMO_SEED_URL = new URL("../demo/seed.json", import.meta.url).href;
 
 // Entwicklung heisst: localhost - oder eine Adresse im Heimnetz, damit
 // sich die App auch vom Telefon aus gegen den Rechner testen laesst.
-function istLokal() {
+export function istLokal() {
 
     const h = location.hostname;
 
@@ -224,31 +224,60 @@ function kopfzeilen(zusatz = {}) {
 
 }
 
-// Prüft Zugangsdaten gegen den Datenordner, ohne sie zu speichern.
-// Gibt "ok", "falsch" (401/403) oder "fehler" zurück.
+// Prüft Zugangsdaten, ohne sie zu speichern. Bewusst mit PROPFIND auf
+// den Ordner: ein GET auf dieselbe Adresse beantwortet Nextcloud im
+// Fehlerfall mit der HTML-Anmeldeseite, PROPFIND dagegen mit einer
+// sprechenden WebDAV-Fehlermeldung (z.B. "password login forbidden",
+// wenn die Zwei-Faktor-Anmeldung das Kontopasswort sperrt).
+//
+// Gibt { art, status } zurück - die Oberfläche kann damit sagen, woran
+// es liegt, statt pauschal "nicht erreichbar" zu melden.
 export async function zugangPruefen(benutzer, passwort) {
 
     const pfad = `remote.php/dav/files/${benutzer}/${DATEN_ORDNER}/`;
 
+    let antwort;
+
     try {
 
-        const antwort = await fetch(`${proxyBasis()}?path=${encodeURIComponent(pfad)}`, {
+        antwort = await fetch(`${proxyBasis()}?path=${encodeURIComponent(pfad)}`, {
             method: "PROPFIND",
-            headers: { Authorization: basicKopf(benutzer, passwort), Depth: "0" }
+            headers: { Authorization: basicKopf(benutzer, passwort), Depth: "0" },
+            cache: "no-store"
         });
-
-        if (antwort.status === 401 || antwort.status === 403) {
-            return "falsch";
-        }
-
-        return antwort.ok || antwort.status === 207 ? "ok" : "fehler";
 
     } catch (fehler) {
 
-        console.warn("Zugang konnte nicht geprüft werden:", fehler);
-        return "fehler";
+        // Kam gar keine Antwort: Proxy aus, falsche Adresse, kein Netz.
+        console.warn("Zugang: keine Verbindung:", fehler);
+        return { art: "netz" };
 
     }
+
+    if (antwort.ok || antwort.status === 207) {
+        return { art: "ok" };
+    }
+
+    if (antwort.status === 401 || antwort.status === 403) {
+
+        // Ist für den Benutzer die Zwei-Faktor-Anmeldung aktiv, sperrt
+        // Nextcloud das Kontopasswort für WebDAV und nennt das im
+        // Antworttext ausdrücklich - dann hilft nur ein App-Passwort.
+        const text = await antwort.text().catch(() => "");
+
+        if (text.includes("PasswordLoginForbidden") || text.includes("password login forbidden")) {
+            return { art: "app-passwort", status: antwort.status };
+        }
+
+        return { art: "falsch", status: antwort.status };
+
+    }
+
+    if (antwort.status === 404) {
+        return { art: "kein-ordner", status: 404 };
+    }
+
+    return { art: "status", status: antwort.status };
 
 }
 

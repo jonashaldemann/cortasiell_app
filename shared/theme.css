@@ -251,3 +251,13 @@
 .icon-btn.zugang-noetig {
     color: var(--rot);
 }
+
+.zugang-hinweis {
+    font-size: 0.75rem;
+    font-weight: normal;
+    color: var(--text-muted);
+}
+
+.zugang-meldung b {
+    font-family: var(--font-medium);
+}
