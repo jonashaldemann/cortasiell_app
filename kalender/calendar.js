@@ -1183,6 +1183,7 @@ function aufZeigerAbwaerts(e) {
         startY: e.clientY,
         startDatum: datumUnterZeiger(e) || ereignis.vonId,
         letztesDatum: null,
+        stilVorher: el.getAttribute("style"),
         dauer: ereignis.bisMin - ereignis.vonMin,
         aktiv: false,
         verschoben: false,
@@ -1422,11 +1423,13 @@ function zugVerwerfen() {
 
 function zugAufraeumen(z) {
 
+    // Den Stil so wiederherstellen, wie er gerendert wurde. Einzelne
+    // Eigenschaften zu leeren ginge schief: top und height stammen bei
+    // einem Termin aus dem Rendering, nicht vom Ziehen - ohne sie fiele
+    // die Höhe auf null und das Ereignis wäre unsichtbar, bis das
+    // nächste Mal neu gezeichnet wird.
+    z.el.setAttribute("style", z.stilVorher || "");
     z.el.classList.remove("zieht");
-    z.el.style.pointerEvents = "";
-    z.el.style.transform = "";
-    z.el.style.height = "";
-    z.el.style.top = "";
 
     buehneEl.classList.remove("zieht-neu");
     buehneEl.querySelectorAll(".auswahl").forEach(el => el.classList.remove("auswahl"));
@@ -1902,6 +1905,13 @@ function schliesseEditor() {
 
     editorZustand = null;
     document.getElementById("ereignisOverlay").classList.add("hidden");
+
+    // Der Fokus darf nicht in einem ausgeblendeten Feld hängen bleiben -
+    // sonst landet die Entfernen-Taste dort statt beim ausgewählten
+    // Ereignis (und Tastaturbedienung führt ins Leere).
+    if (document.activeElement && document.activeElement !== document.body) {
+        document.activeElement.blur();
+    }
 
 }
 
