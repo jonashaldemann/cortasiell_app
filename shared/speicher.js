@@ -63,7 +63,7 @@
 // trotzdem im Code, falls die App je auf einer anderen Nextcloud läuft.
 const ZUGANGSART = "freigabe";
 
-const FREIGABE_TOKEN = "https://231121p3noy7vr3b2no.nextcloud.hosting.zone/s/JAQHtfKLDLjaxHY"; // Teil nach /s/ im Freigabelink
+const FREIGABE_TOKEN = "https://231121p3noy7vr3b2no.nextcloud.hosting.zone/s/CfygGyPDgptWnB9"; // Teil nach /s/ im Freigabelink
 const BENUTZER = "gast";   // nur bei ZUGANGSART "benutzer"
 const DATEN_ORDNER = "cortasiell_app";
 
