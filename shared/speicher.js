@@ -14,7 +14,7 @@
 //   kleinen Proxy, der die fehlenden CORS-Header ergänzt. In der
 //   Produktion ist das der bestehende Cloudflare-Worker, lokal der
 //   Proxy aus werkzeuge/lokaler-proxy.py.
-// - Anmeldung an einem gemeinsamen Nextcloud-Benutzer ("guest"), der
+// - Anmeldung an einem gemeinsamen Nextcloud-Benutzer ("gast"), der
 //   nur den Datenordner sieht. Das Passwort wird einmal pro Gerät
 //   eingegeben und steht nie im Code - so liegt nichts Geheimes im
 //   öffentlichen Repo, und ein Passwortwechsel in Nextcloud sperrt
@@ -34,13 +34,13 @@
 // ============================================================
 
 // Die App meldet sich an einem gemeinsamen Nextcloud-Benutzer an
-// ("guest"), nicht an persönlichen Konten - niemand in der Familie
+// ("gast"), nicht an persönlichen Konten - niemand in der Familie
 // braucht ein eigenes Nextcloud-Login. Das Passwort steht bewusst NICHT
 // im Code: es wird einmal pro Gerät eingegeben und bleibt dort im
 // localStorage (siehe shared/zugang.js). Damit ist nichts Geheimes im
 // öffentlichen Repo, und der Zugang lässt sich jederzeit widerrufen,
 // indem in Nextcloud das Passwort dieses Benutzers geändert wird.
-const BENUTZER = "guest";
+const BENUTZER = "gast";
 const DATEN_ORDNER = "cortasiell_app";
 
 const PROXY_PRODUKTIV = "https://zeit-proxy.haldejonas.workers.dev";

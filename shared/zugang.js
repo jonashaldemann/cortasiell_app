@@ -1,7 +1,7 @@
 // ============================================================
 // Anmeldung an der Nextcloud.
 //
-// Die ganze Familie teilt sich einen Nextcloud-Benutzer ("guest"), der
+// Die ganze Familie teilt sich einen Nextcloud-Benutzer ("gast"), der
 // nur den Datenordner der App sieht. Das Passwort wird einmal pro Gerät
 // eingegeben und bleibt dort im localStorage - es steht nirgends im
 // Code, also auch nicht im öffentlichen Repo. Wer ausgesperrt werden
