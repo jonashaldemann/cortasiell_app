@@ -138,6 +138,9 @@ class Proxy(http.server.BaseHTTPRequestHandler):
 
     def antwort(self, status, koerper, content_type=None):
 
+        kurz = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query).get("path", [""])[0]
+        print(f"  {self.command:9s} {status}  {kurz[:90]}", flush=True)
+
         self.send_response(status)
         self.cors()
 
@@ -151,7 +154,7 @@ class Proxy(http.server.BaseHTTPRequestHandler):
             self.wfile.write(koerper)
 
     def log_message(self, format, *args):
-        print(f"  {self.command:9s} {self.path[:110]}", flush=True)
+        pass  # eigene, kürzere Ausgabe in antwort()
 
 
 for methode in METHODEN:
