@@ -2,6 +2,9 @@
 _export/
 _nextcloud/
 
+# Übergabematerial zum Design (Entwürfe, Originaldateien) - bleibt lokal
+_neuesdesign/
+
 .DS_Store
 
 # Temporär abgelegte Bildschirmfotos
