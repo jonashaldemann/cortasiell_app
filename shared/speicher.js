@@ -345,10 +345,18 @@ export async function zugangPruefen(benutzer, passwort) {
     // Status 502 die Fehlermeldung hinein).
     const text = await antwort.text().catch(() => "");
 
+    // Nur bei einer echten HTML-Seite die Tags entfernen. urllib verpackt
+    // seine Meldungen in spitze Klammern ("<urlopen error ...>") - die
+    // dürfen nicht als Tags wegfallen, sonst bleibt nichts Nützliches.
+    const istHtml = /^\s*<(!doctype|html)/i.test(text);
+
     return {
         art: "status",
         status: antwort.status,
-        grund: text.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim().slice(0, 200)
+        grund: (istHtml ? text.replace(/<[^>]*>/g, " ") : text)
+            .replace(/\s+/g, " ")
+            .trim()
+            .slice(0, 200)
     };
 
 }

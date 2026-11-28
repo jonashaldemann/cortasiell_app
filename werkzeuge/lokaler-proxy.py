@@ -27,6 +27,7 @@ Anfrage samt Authorization-Kopf unverändert an Nextcloud durch.
 
 import http.server
 import socketserver
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -87,8 +88,21 @@ class Proxy(http.server.BaseHTTPRequestHandler):
         req = urllib.request.Request(ziel, data=koerper, method=self.command, headers=kopf)
 
         try:
-            with urllib.request.urlopen(req, timeout=30) as res:
-                self.antwort(res.status, res.read(), res.headers.get("Content-Type"))
+            # Ein zweiter Versuch bei Netzfehlern: DNS- und
+            # Verbindungsaussetzer sind beim Entwickeln häufig und
+            # sonst unnötig verwirrend.
+            for versuch in (1, 2):
+                try:
+                    with urllib.request.urlopen(req, timeout=30) as res:
+                        self.antwort(res.status, res.read(), res.headers.get("Content-Type"))
+                    return
+                except urllib.error.HTTPError:
+                    raise
+                except urllib.error.URLError as fehler:
+                    if versuch == 2:
+                        raise
+                    print(f"  nochmal nach {type(fehler).__name__}: {fehler}", flush=True)
+                    time.sleep(0.7)
         except urllib.error.HTTPError as fehler:
             self.antwort(fehler.code, fehler.read(), fehler.headers.get("Content-Type"))
         except Exception as fehler:
