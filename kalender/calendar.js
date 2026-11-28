@@ -928,7 +928,8 @@ function aufTaste(e) {
 // Zeigerbedienung: antippen, ziehen, wischen
 // ============================================================
 
-let zug = null;
+let zug = null;        // bestehendes Ereignis verschieben / Dauer ändern
+let neuZug = null;     // neues Ereignis durch Aufziehen einer Fläche
 let klickSperre = false;
 let wisch = null;
 
@@ -947,7 +948,7 @@ function interaktionVerdrahten() {
     // nicht per touch-action im CSS – sonst liesse sich die Ansicht nicht
     // mehr scrollen, wenn der Finger auf einem Ereignis aufsetzt).
     window.addEventListener("touchmove", e => {
-        if (zug && zug.aktiv) {
+        if ((zug && zug.aktiv) || (neuZug && neuZug.aktiv)) {
             e.preventDefault();
         }
     }, { passive: false });
@@ -1043,6 +1044,9 @@ function aufZeigerAbwaerts(e) {
     const el = e.target.closest("[data-id][data-modus]");
 
     if (!el) {
+        // Nichts getroffen: auf freier Fläche beginnt das Aufziehen eines
+        // neuen Ereignisses (wie in Apple-/Google-Kalender).
+        neuZugStarten(e);
         return;
     }
 
@@ -1089,6 +1093,11 @@ function zugAktivieren() {
 }
 
 function aufZeigerBewegung(e) {
+
+    if (neuZug && e.pointerId === neuZug.zeigerId) {
+        neuZugBewegen(e);
+        return;
+    }
 
     if (!zug || e.pointerId !== zug.zeigerId) {
         return;
@@ -1185,6 +1194,11 @@ function zugZielBerechnen(e, dx, dy) {
 
 function aufZeigerAufwaerts(e) {
 
+    if (neuZug && e.pointerId === neuZug.zeigerId) {
+        neuZugBeenden();
+        return;
+    }
+
     if (!zug || e.pointerId !== zug.zeigerId) {
         return;
     }
@@ -1220,6 +1234,11 @@ function aufZeigerAufwaerts(e) {
 
 function zugVerwerfen() {
 
+    if (neuZug) {
+        neuZugAufraeumen();
+        neuZug = null;
+    }
+
     if (!zug) {
         return;
     }
@@ -1240,6 +1259,212 @@ function zugAufraeumen(z) {
 
 }
 
+// --- Neues Ereignis durch Aufziehen ---
+//
+// Auf freier Fläche gezogen = Zeitraum festlegen, loslassen öffnet den
+// Editor mit genau diesem Zeitraum. In Tag/Woche entsteht dabei ein
+// Termin mit Uhrzeit (der Tag bleibt der, in dem die Geste begann), in
+// der Monats- und in der Ganztags-Zeile ein ganztägiges Ereignis über
+// die überstrichenen Tage.
+
+function minutenAnPosition(spalte, clientY) {
+
+    const rechteck = spalte.getBoundingClientRect();
+    const anteil = (clientY - rechteck.top) / rechteck.height;
+
+    return Math.max(0, Math.min(
+        1440 - RASTER_MINUTEN,
+        Math.floor((anteil * 1440) / RASTER_MINUTEN) * RASTER_MINUTEN
+    ));
+
+}
+
+function neuZugStarten(e) {
+
+    const spalte = e.target.closest("[data-spalte]");
+    const flaeche = spalte
+        || e.target.closest(".kal-ganztags-fuell")
+        || e.target.closest("[data-zelle]");
+
+    if (!flaeche || !flaeche.dataset.datum) {
+        return;
+    }
+
+    neuZug = {
+        art: spalte ? "zeit" : "tage",
+        flaeche,
+        zeigerId: e.pointerId,
+        startX: e.clientX,
+        startY: e.clientY,
+        startDatum: flaeche.dataset.datum,
+        startMin: spalte ? minutenAnPosition(spalte, e.clientY) : 0,
+        letztesDatum: flaeche.dataset.datum,
+        aktiv: false,
+        gezogen: false,
+        bereich: null,
+        vorschau: null,
+        timer: null
+    };
+
+    // Auf dem Handy erst nach kurzem Halten, sonst liesse sich die
+    // Ansicht nicht mehr scrollen und nicht mehr wischen.
+    if (e.pointerType === "touch") {
+        neuZug.timer = setTimeout(neuZugAktivieren, 350);
+    }
+
+}
+
+function neuZugAktivieren() {
+
+    if (!neuZug || neuZug.aktiv) {
+        return;
+    }
+
+    neuZug.aktiv = true;
+    buehneEl.classList.add("zieht-neu");
+    navigator.vibrate?.(8);
+    neuZugBereichSetzen(neuZug.startDatum, neuZug.startMin);
+
+}
+
+function neuZugBewegen(e) {
+
+    const strecke = Math.hypot(e.clientX - neuZug.startX, e.clientY - neuZug.startY);
+
+    if (!neuZug.aktiv) {
+
+        if (neuZug.timer) {
+
+            // Finger bewegt sich vor Ablauf des Haltens: das war Scrollen
+            // oder Wischen, kein Aufziehen.
+            if (strecke > 8) {
+                clearTimeout(neuZug.timer);
+                neuZug = null;
+            }
+
+            return;
+
+        }
+
+        if (strecke < 5) {
+            return;
+        }
+
+        neuZugAktivieren();
+
+    }
+
+    neuZug.gezogen = true;
+
+    if (neuZug.art === "zeit") {
+
+        neuZugBereichSetzen(neuZug.startDatum, minutenAnPosition(neuZug.flaeche, e.clientY));
+
+    } else {
+
+        // Über einem bestehenden Balken findet elementFromPoint kein
+        // Datum - dann beim zuletzt bekannten bleiben.
+        neuZug.letztesDatum = datumUnterZeiger(e) || neuZug.letztesDatum;
+        neuZugBereichSetzen(neuZug.letztesDatum, 0);
+
+    }
+
+}
+
+function neuZugBereichSetzen(datum, minuten) {
+
+    if (neuZug.art === "zeit") {
+
+        neuZug.bereich = {
+            vonId: neuZug.startDatum,
+            bisId: neuZug.startDatum,
+            vonMin: Math.min(neuZug.startMin, minuten),
+            bisMin: Math.min(1440, Math.max(neuZug.startMin, minuten) + RASTER_MINUTEN)
+        };
+
+        neuVorschauZeichnen();
+
+        return;
+
+    }
+
+    const frueher = neuZug.startDatum <= datum;
+
+    neuZug.bereich = {
+        vonId: frueher ? neuZug.startDatum : datum,
+        bisId: frueher ? datum : neuZug.startDatum,
+        vonMin: 0,
+        bisMin: 1440
+    };
+
+    neuAuswahlZeichnen();
+
+}
+
+function neuVorschauZeichnen() {
+
+    const { vonMin, bisMin } = neuZug.bereich;
+
+    if (!neuZug.vorschau) {
+        neuZug.vorschau = document.createElement("div");
+        neuZug.vorschau.className = "kal-ereignis vorschau";
+        neuZug.flaeche.appendChild(neuZug.vorschau);
+    }
+
+    neuZug.vorschau.style.top = (vonMin / 1440) * 100 + "%";
+    neuZug.vorschau.style.height = ((bisMin - vonMin) / 1440) * 100 + "%";
+    neuZug.vorschau.textContent = `${zeitKurz(vonMin)}–${zeitKurz(bisMin)}`;
+
+}
+
+function neuAuswahlZeichnen() {
+
+    const { vonId, bisId } = neuZug.bereich;
+
+    buehneEl.querySelectorAll(".auswahl").forEach(el => el.classList.remove("auswahl"));
+
+    buehneEl
+        .querySelectorAll(".kal-monat-zelle[data-datum], .kal-ganztags-fuell[data-datum]")
+        .forEach(el => {
+            if (el.dataset.datum >= vonId && el.dataset.datum <= bisId) {
+                el.classList.add("auswahl");
+            }
+        });
+
+}
+
+function neuZugAufraeumen(z) {
+
+    z?.vorschau?.remove();
+    buehneEl.classList.remove("zieht-neu");
+    buehneEl.querySelectorAll(".auswahl").forEach(el => el.classList.remove("auswahl"));
+
+}
+
+function neuZugBeenden() {
+
+    const beendet = neuZug;
+    neuZug = null;
+
+    clearTimeout(beendet.timer);
+    neuZugAufraeumen(beendet);
+
+    // Nur getippt statt gezogen: darum kümmert sich aufKlick().
+    if (!beendet.aktiv || !beendet.gezogen || !beendet.bereich) {
+        return;
+    }
+
+    klickSperre = true;
+    setTimeout(() => { klickSperre = false; }, 400);
+
+    const bereich = beendet.bereich;
+
+    neuesEreignis(beendet.art === "zeit"
+        ? { tagId: bereich.vonId, vonMin: bereich.vonMin, bisMin: bereich.bisMin, ganztags: false }
+        : { tagId: bereich.vonId, bisTagId: bereich.bisId, ganztags: true });
+
+}
+
 // --- Wischen auf dem Handy ---
 
 function wischStart(e) {
@@ -1255,7 +1480,7 @@ function wischStart(e) {
 
 function wischEnde(e) {
 
-    if (!wisch || zug?.aktiv) {
+    if (!wisch || zug?.aktiv || neuZug?.aktiv) {
         wisch = null;
         return;
     }
@@ -1434,10 +1659,10 @@ function neuesEreignis(vorgabe = {}) {
         titel: "",
         notiz: "",
         vonId: tagId,
-        bisId: tagId,
+        bisId: vorgabe.bisTagId || tagId,
         ganztags,
         vonMin,
-        bisMin: Math.min(1440, vonMin + 60),
+        bisMin: vorgabe.bisMin ?? Math.min(1440, vonMin + 60),
         farbe: null
     });
 

@@ -920,3 +920,39 @@ button:hover {
     color: var(--akzent-kalender-dunkel);
     background: var(--rot-blass);
 }
+
+/* --- Neues Ereignis aufziehen --- */
+
+/* Vorschau, solange die Maus/der Finger noch unten ist. */
+.kal-ereignis.vorschau {
+    left: 2px;
+    right: 2px;
+    width: auto;
+    pointer-events: none;
+    --ev-farbe: var(--akzent-kalender);
+    background: color-mix(in srgb, var(--akzent-kalender) 22%, var(--surface));
+    color: var(--akzent-kalender-dunkel);
+    font-family: var(--font-medium);
+    font-size: 0.72rem;
+    z-index: 8;
+}
+
+/* Überstrichene Tage in der Monats- und der Ganztags-Zeile. */
+.kal-monat-zelle.auswahl,
+.kal-ganztags-fuell.auswahl {
+    background: color-mix(in srgb, var(--akzent-kalender) 16%, transparent);
+}
+
+/* Während des Aufziehens darf nichts markiert werden, und bestehende
+   Balken dürfen den Blick auf das Datum darunter nicht verstellen
+   (elementFromPoint findet sonst kein data-datum). */
+.kal-buehne.zieht-neu {
+    user-select: none;
+    -webkit-user-select: none;
+}
+
+.kal-buehne.zieht-neu .kal-balken,
+.kal-buehne.zieht-neu .kal-punkt-ereignis,
+.kal-buehne.zieht-neu .kal-ereignis:not(.vorschau) {
+    pointer-events: none;
+}
