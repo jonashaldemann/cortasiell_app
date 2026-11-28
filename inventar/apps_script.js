@@ -170,6 +170,46 @@ function rufeGeminiMitRetry(url, options, maxVersuche) {
 // viel davon nutzen. Erwartet einen API-Key in den Script-Properties
 // (Projekteinstellungen -> Script-Properties -> ANTHROPIC_API_KEY),
 // damit der Key nicht im Code/Repo landet.
+// --- Wochenkontingent für die KI-Vorschläge ---
+//
+// Google bietet für die Gemini-API keine Wochengrenze an (nur ein
+// experimentelles Monatslimit pro Projekt und feste Tier-Obergrenzen, die
+// weit über dem liegen, was hier je anfällt). Deshalb zählt das Skript
+// selbst: Verbrauchte Tokens pro Kalenderwoche werden in den
+// Script-Properties mitgeführt, und ist die Grenze erreicht, gibt es bis
+// Montag eine freundliche Absage statt eines Aufrufs. Ein Aufruf braucht
+// etwa 2'000-3'000 Tokens (Inventar hinein, drei Rezepte heraus).
+const MAX_TOKENS_PRO_WOCHE = 50000; // ≈ 15-20 Vorschlagsrunden
+
+function wochenSchluessel() {
+  // "2026-W48" - Montag als Wochenbeginn, wie im Kalender der App.
+  const d = new Date();
+  const tag = (d.getDay() + 6) % 7; // Mo=0 ... So=6
+  const donnerstag = new Date(d);
+  donnerstag.setDate(d.getDate() - tag + 3);
+  const jahrStart = new Date(donnerstag.getFullYear(), 0, 4);
+  const woche = 1 + Math.round(((donnerstag - jahrStart) / 86400000 - 3 + ((jahrStart.getDay() + 6) % 7)) / 7);
+  return donnerstag.getFullYear() + "-W" + String(woche).padStart(2, "0");
+}
+
+function wochenVerbrauch() {
+  const eigenschaften = PropertiesService.getScriptProperties();
+  const woche = wochenSchluessel();
+  if (eigenschaften.getProperty("VERBRAUCH_WOCHE") !== woche) {
+    return { woche, tokens: 0 };
+  }
+  return { woche, tokens: Number(eigenschaften.getProperty("VERBRAUCH_TOKENS") || 0) };
+}
+
+function wochenVerbrauchBuchen(tokens) {
+  const eigenschaften = PropertiesService.getScriptProperties();
+  const stand = wochenVerbrauch();
+  eigenschaften.setProperties({
+    VERBRAUCH_WOCHE: stand.woche,
+    VERBRAUCH_TOKENS: String(stand.tokens + tokens)
+  });
+}
+
 function holeMenuvorschlaege() {
 
   const sheet =
@@ -204,6 +244,17 @@ function holeMenuvorschlaege() {
 
   if (!apiKey) {
     return { fehler: "Kein Gemini-API-Key hinterlegt (Script-Properties: GEMINI_API_KEY fehlt)." };
+  }
+
+  const verbrauch = wochenVerbrauch();
+
+  if (verbrauch.tokens >= MAX_TOKENS_PRO_WOCHE) {
+    return {
+      fehler: "Wochenkontingent für KI-Vorschläge ausgeschöpft (" +
+        verbrauch.tokens.toLocaleString("de-CH") + " von " +
+        MAX_TOKENS_PRO_WOCHE.toLocaleString("de-CH") + " Tokens in " + verbrauch.woche +
+        "). Ab Montag geht es weiter."
+    };
   }
 
   const prompt =
@@ -245,9 +296,25 @@ function holeMenuvorschlaege() {
   const status = antwort.getResponseCode();
   const body = JSON.parse(antwort.getContentText());
 
+  if (status === 402) {
+    // Prepaid-Guthaben aufgebraucht oder nach 12 Monaten verfallen.
+    return {
+      fehler: "Gemini-Guthaben ist aufgebraucht oder verfallen. In Google AI Studio " +
+        "(aistudio.google.com → Billing) neu aufladen, Mindestbetrag 5 $. " +
+        "Originalmeldung: " + (body.error?.message || "")
+    };
+  }
+
   if (status !== 200) {
     return { fehler: "Gemini-API-Fehler (" + status + "): " + (body.error?.message || antwort.getContentText()) };
   }
+
+  // Verbrauch mitzählen - totalTokenCount umfasst Eingabe und Ausgabe.
+  // Fehlt die Angabe einmal, grosszügig schätzen, damit das Kontingent
+  // nie stillschweigend unterlaufen wird.
+  const verbrauchteTokens =
+    (body.usageMetadata && body.usageMetadata.totalTokenCount) || 3000;
+  wochenVerbrauchBuchen(verbrauchteTokens);
 
   const text =
     (body.candidates && body.candidates[0] && body.candidates[0].content &&
