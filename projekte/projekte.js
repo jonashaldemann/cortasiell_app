@@ -10,9 +10,27 @@ const APPS_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbwpCECtC282-VaS
 
 const MAX_DATEIGROESSE = 8 * 1024 * 1024; // 8 MB, Reserve für Base64-Aufblähung + Apps-Script-Limits
 
-// Farbvorschläge für Status – dieselben Töne, die auch sonst für kräftige
-// Akzente/Balken verwendet werden (siehe shared/theme.css).
+// Die Status tragen in den gespeicherten Daten (konfiguration.json) seit
+// jeher Farbnamen wie "--oliv-dunkel". Seit dem Umbau auf die eine
+// Farbe (siehe shared/farbpalette.css) stehen diese Namen nicht mehr für
+// Farben, sondern für Tonstufen: gefüllt, getönt, Kontur, gestrichelt,
+// leicht. Die gespeicherten Werte bleiben damit unverändert gültig.
 const FARB_VORSCHLAEGE = ["--oliv-dunkel", "--rot-dunkel", "--navy-dunkel", "--anthrazit-dunkel", "--gold-dunkel"];
+
+const TONSTUFEN = {
+    "--oliv-dunkel": "gefuellt",
+    "--rot-dunkel": "getoent",
+    "--navy-dunkel": "kontur",
+    "--anthrazit-dunkel": "gestrichelt",
+    "--gold-dunkel": "leicht"
+};
+
+// Linien-Icons aus shared/icons.svg (siehe shared/theme.css, .ic).
+const ICONS_URL = new URL("../shared/icons.svg", import.meta.url).href;
+
+function icon(name, klasse = "ic ic-klein") {
+    return `<svg class="${klasse}"><use href="${ICONS_URL}#${name}"></use></svg>`;
+}
 
 const STANDARD_STATUS = [
     { name: "Entwurf", farbe: "--oliv-dunkel" },
@@ -192,13 +210,14 @@ function renderStatusSelect(selectEl, ausgewaehlt) {
 
 }
 
-// Farbe kommt aus der (manuell in den Einstellungen zugewiesenen)
+// Tonstufe kommt aus der (manuell in den Einstellungen zugewiesenen)
 // Status-Konfiguration; falls ein Projekt einen Status trägt, der dort
-// nicht mehr existiert (z.B. gelöscht), neutraler Fallback.
-function farbeFuerStatus(status) {
+// nicht mehr existiert (z.B. gelöscht), neutraler Rückfall.
+function tonstufeFuerStatus(status) {
 
     const eintrag = statusOptionen.find(s => s.name === status);
-    return `var(${eintrag ? eintrag.farbe : "--anthrazit-dunkel"})`;
+
+    return TONSTUFEN[eintrag ? eintrag.farbe : "--anthrazit-dunkel"] || "kontur";
 
 }
 
@@ -211,14 +230,14 @@ function renderListe() {
     const papierkorb = projekte.filter(p => p.geloescht);
 
     box.innerHTML = aktive.length === 0
-        ? `<p class="hinweis-text">Noch keine Projekte vorhanden.</p>`
+        ? `<p class="pr-leer">Noch keine Projekte vorhanden.</p>`
         : aktive.map(p => renderProjektKarte(p)).join("");
 
     papierkorbBox.innerHTML = papierkorb.length === 0
         ? ""
         : `
-            <h2 class="papierkorb-kopf">Papierkorb</h2>
-            <div class="projekte-liste">
+            <h2 class="rubrik papierkorb-kopf">Papierkorb</h2>
+            <div class="karte projekte-liste">
                 ${papierkorb.map(p => renderProjektKarte(p, true)).join("")}
             </div>
         `;
@@ -230,12 +249,12 @@ function renderProjektKarte(p, istPapierkorb) {
     if (istPapierkorb) {
 
         return `
-            <div class="projekt-karte papierkorb" style="background:${farbeFuerStatus(p.status)}">
+            <div class="projekt-karte karte-zeile papierkorb">
                 <h3 class="karte-titel">${escapeHtml(p.titel)}</h3>
                 <p class="karte-beschreibung">${escapeHtml(p.beschreibung)}</p>
                 <div class="karte-papierkorb-aktionen">
-                    <button class="row-action" onclick="window.projektWiederherstellen('${p.id}')" title="Wiederherstellen">↺</button>
-                    <button class="row-action" onclick="window.projektEndgueltigLoeschen('${p.id}')" title="Endgültig löschen">🗑</button>
+                    <button class="row-action" onclick="window.projektWiederherstellen('${p.id}')" title="Wiederherstellen">${icon("von-vorne")}</button>
+                    <button class="row-action" onclick="window.projektEndgueltigLoeschen('${p.id}')" title="Endgültig löschen">${icon("papierkorb")}</button>
                 </div>
             </div>
         `;
@@ -243,12 +262,11 @@ function renderProjektKarte(p, istPapierkorb) {
     }
 
     return `
-        <div class="projekt-karte"
-            style="background:${farbeFuerStatus(p.status)}"
+        <div class="projekt-karte karte-zeile"
             data-id="${p.id}"
             onclick="window.projektBearbeiten('${p.id}')"
         >
-            <div class="karte-griff" title="Zum Verschieben ziehen">⠿</div>
+            <div class="karte-griff" title="Zum Verschieben ziehen">${icon("griff")}</div>
             <h3 class="karte-titel">${escapeHtml(p.titel)}</h3>
             <p class="karte-beschreibung">${escapeHtml(p.beschreibung)}</p>
             <div class="karte-verantwortlich">${escapeHtml(p.verantwortlich)}</div>
@@ -256,13 +274,13 @@ function renderProjektKarte(p, istPapierkorb) {
             <div class="karte-tage">${p.dauerTage ? p.dauerTage + " Tage" : ""}</div>
             <div class="karte-kosten">${p.kosten ? formatChf(p.kosten) : ""}</div>
             <div class="karte-datei">
-                ${p.dateiUrl ? `<a href="${escapeHtml(p.dateiUrl)}" target="_blank" rel="noopener" title="${escapeHtml(p.dateiName || "Datei")}" onclick="event.stopPropagation()">📎</a>` : ""}
+                ${p.dateiUrl ? `<a href="${escapeHtml(p.dateiUrl)}" target="_blank" rel="noopener" title="${escapeHtml(p.dateiName || "Datei")}" onclick="event.stopPropagation()">${icon("link")}</a>` : ""}
             </div>
-            <select class="karte-status" onclick="event.stopPropagation()" onchange="window.statusInZeileGeaendert('${p.id}', this.value)">
+            <select class="karte-status ${tonstufeFuerStatus(p.status)}" onclick="event.stopPropagation()" onchange="window.statusInZeileGeaendert('${p.id}', this.value)">
                 ${statusOptionen.map(s => `<option value="${escapeHtml(s.name)}" ${s.name === p.status ? "selected" : ""}>${escapeHtml(s.name)}</option>`).join("")}
             </select>
-            <button class="row-action karte-drucken" onclick="event.stopPropagation(); window.projektDrucken('${p.id}')" title="Als PDF drucken">🖨</button>
-            <button class="row-action" onclick="event.stopPropagation(); window.projektLoeschen('${p.id}')" title="Löschen">🗑</button>
+            <button class="row-action karte-drucken" onclick="event.stopPropagation(); window.projektDrucken('${p.id}')" title="Als PDF drucken">${icon("herunterladen")}</button>
+            <button class="row-action" onclick="event.stopPropagation(); window.projektLoeschen('${p.id}')" title="Löschen">${icon("papierkorb")}</button>
         </div>
     `;
 
@@ -909,14 +927,14 @@ function renderStatusConfigListe() {
             ondrop="window.statusDragDrop(event)"
             ondragend="window.statusDragEnd(event)"
         >
-            <div class="karte-griff" title="Zum Verschieben ziehen">⠿</div>
+            <div class="karte-griff" title="Zum Verschieben ziehen">${icon("griff")}</div>
             <input type="text" value="${escapeHtml(eintrag.name)}" oninput="window.statusOptionGeaendert('${eintrag._uid}', this.value)">
             <div class="farb-swatches">
                 ${FARB_VORSCHLAEGE.map(token => `
                     <button
                         type="button"
-                        class="farb-swatch ${eintrag.farbe === token ? "ausgewaehlt" : ""}"
-                        style="background:var(${token})"
+                        class="farb-swatch ${TONSTUFEN[token]} ${eintrag.farbe === token ? "ausgewaehlt" : ""}"
+                        title="Darstellung: ${TONSTUFEN[token]}"
                         onclick="window.statusFarbeSetzen('${eintrag._uid}', '${token}')"
                     ></button>
                 `).join("")}

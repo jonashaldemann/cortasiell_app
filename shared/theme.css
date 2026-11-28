@@ -1,8 +1,17 @@
-/* Zentrale Farbpalette der Cortasiell-App.
-   Um die ganze App umzufärben: nur die vier --basis-*-Werte unten ändern,
-   alle Helligkeitsstufen und Akzentfarben leiten sich automatisch daraus
-   ab. Um zu ändern, welche Farbe zu welchem Bereich gehört: nur die
-   --akzent-*-Zuweisungen tauschen. */
+/* ============================================================
+   Gemeinsames Erscheinungsbild der Cortasiell-App.
+
+   Farben stehen NICHT hier, sondern ausschliesslich in
+   shared/farbpalette.css - dort die beiden Basiswerte ändern, und
+   die ganze App färbt sich um. In dieser Datei und in den Modulen
+   nur noch Variablen verwenden, nie feste Farbwerte.
+
+   Was hier liegt, gilt überall: Schrift, Icons, Kopfzeile,
+   Seitentitel, Karten, Knöpfe, Chips, Etiketten, Formularfelder und
+   die Overlays/Sheets.
+   ============================================================ */
+
+@import url("./farbpalette.css");
 
 @font-face {
     font-family: "Nudica-Light";
@@ -11,6 +20,17 @@
         url("./fonts/nudica-light-webfont.woff") format("woff");
     font-weight: normal;
     font-style: normal;
+    font-display: swap;
+}
+
+@font-face {
+    font-family: "Nudica-Regular";
+    src:
+        url("./fonts/nudica-regular-webfont.woff2") format("woff2"),
+        url("./fonts/nudica-regular-webfont.woff") format("woff");
+    font-weight: normal;
+    font-style: normal;
+    font-display: swap;
 }
 
 @font-face {
@@ -20,188 +40,52 @@
         url("./fonts/nudica-medium-webfont.woff") format("woff");
     font-weight: normal;
     font-style: normal;
+    font-display: swap;
 }
 
 :root {
-    /* Basis-Palette – hier ändern, um die ganze App umzufärben.
-       Aktuell orientiert an einer gedeckten/dezenten Farbkarte:
-       Navy -> "Unendliches Tiefseeblau", Oliv -> "Ausgeglichenes
-       Pinienrün", Rot -> "Englisches Rosenrot", Anthrazit ->
-       "Klassisches Schiefergrau". */
-    --basis-navy: #3f4859;
-    --basis-oliv: #5e6f5c;
-    --basis-rot: #a2615f;
-    --basis-anthrazit: #676558;
-
-    /* Je Basisfarbe drei zusätzliche Helligkeitsstufen, automatisch
-       abgeleitet – ändern sich mit, wenn oben eine Basisfarbe geändert
-       wird. */
-    --navy: var(--basis-navy);
-    --navy-dunkel: color-mix(in srgb, var(--basis-navy) 85%, black);
-    --navy-hell: color-mix(in srgb, var(--basis-navy) 80%, white);
-    --navy-blass: color-mix(in srgb, var(--basis-navy) 12%, white);
-
-    --oliv: var(--basis-oliv);
-    --oliv-dunkel: color-mix(in srgb, var(--basis-oliv) 85%, black);
-    --oliv-hell: color-mix(in srgb, var(--basis-oliv) 80%, white);
-    --oliv-blass: color-mix(in srgb, var(--basis-oliv) 12%, white);
-
-    --rot: var(--basis-rot);
-    --rot-dunkel: color-mix(in srgb, var(--basis-rot) 85%, black);
-    --rot-hell: color-mix(in srgb, var(--basis-rot) 80%, white);
-    --rot-blass: color-mix(in srgb, var(--basis-rot) 12%, white);
-
-    --anthrazit: var(--basis-anthrazit);
-    --anthrazit-dunkel: color-mix(in srgb, var(--basis-anthrazit) 85%, black);
-    --anthrazit-hell: color-mix(in srgb, var(--basis-anthrazit) 80%, white);
-    --anthrazit-blass: color-mix(in srgb, var(--basis-anthrazit) 12%, white);
-
-    /* Fünfte Farbe für die Einkaufsliste (Anthrazit ist schon an Projekte
-       vergeben) – "Freundliches Goldgelb" aus derselben Farbkarte. */
-    --basis-gold: #f9d988;
-    --gold: var(--basis-gold);
-    --gold-dunkel: color-mix(in srgb, var(--basis-gold) 70%, black);
-    --gold-hell: color-mix(in srgb, var(--basis-gold) 80%, white);
-    --gold-blass: color-mix(in srgb, var(--basis-gold) 20%, white);
-
-    /* Sechste Farbe für den Menüplan – "Warmes Erdbraun" aus derselben
-       Farbkarte. */
-    --basis-braun: #9a806d;
-    --braun: var(--basis-braun);
-    --braun-dunkel: color-mix(in srgb, var(--basis-braun) 85%, black);
-    --braun-hell: color-mix(in srgb, var(--basis-braun) 80%, white);
-    --braun-blass: color-mix(in srgb, var(--basis-braun) 15%, white);
-
-    /* Siebte Farbe für Notizen – "Dynamisches Platingrau" aus derselben
-       Farbkarte. */
-    --basis-grau: #939081;
-    --grau: var(--basis-grau);
-    --grau-dunkel: color-mix(in srgb, var(--basis-grau) 85%, black);
-    --grau-hell: color-mix(in srgb, var(--basis-grau) 80%, white);
-    --grau-blass: color-mix(in srgb, var(--basis-grau) 15%, white);
-
-    /* Achte Farbe für Kalender-Ereignisse – "Gedecktes Taubenblau",
-       bewusst deutlich von Kalender-Rot (Personen), Anthrazit (Projekte)
-       und den übrigen Akzenten unterscheidbar. */
-    --basis-taube: #7c8a99;
-    --taube: var(--basis-taube);
-    --taube-dunkel: color-mix(in srgb, var(--basis-taube) 85%, black);
-    --taube-hell: color-mix(in srgb, var(--basis-taube) 55%, white);
-    --taube-blass: color-mix(in srgb, var(--basis-taube) 15%, white);
-
-    /* Zuordnung Farbe -> Bereich – hier ändern, um die Zuordnung zu
-       tauschen (z.B. wenn eine neue App eine der Farben übernehmen soll) */
-    --akzent-haupt: var(--navy);
-    --akzent-haupt-dunkel: var(--navy-dunkel);
-    --akzent-adressen: var(--navy);
-    --akzent-adressen-dunkel: var(--navy-dunkel);
-    --akzent-inventar: var(--oliv);
-    --akzent-inventar-dunkel: var(--oliv-dunkel);
-    --akzent-kalender: var(--rot);
-    --akzent-kalender-dunkel: var(--rot-dunkel);
-    --akzent-reserve: var(--anthrazit);
-    --akzent-reserve-dunkel: var(--anthrazit-dunkel);
-    --akzent-einkauf: var(--gold);
-    --akzent-einkauf-dunkel: var(--gold-dunkel);
-    --akzent-menueplan: var(--braun);
-    --akzent-menueplan-dunkel: var(--braun-dunkel);
-    --akzent-notizen: var(--grau);
-    --akzent-notizen-dunkel: var(--grau-dunkel);
-    --akzent-ereignis: var(--taube);
-    --akzent-ereignis-dunkel: var(--taube-dunkel);
-    --akzent-ereignis-hell: var(--taube-hell);
-
-    /* Neutrale Oberflächen mit leichtem Navy-Hauch */
-    --bg: color-mix(in srgb, var(--basis-navy) 5%, #f3f1ee);
-    --surface: color-mix(in srgb, var(--basis-navy) 2%, #fbfaf8);
-    --surface-2: color-mix(in srgb, var(--basis-navy) 7%, #ece9e4);
-    --border: color-mix(in srgb, var(--basis-navy) 12%, #e2ded7);
-    --text: color-mix(in srgb, var(--basis-navy) 15%, #2a2420);
-    --text-muted: color-mix(in srgb, var(--basis-navy) 12%, #8a8175);
-
+    /* Light = Fliesstext und grosse Titel, Regular = Knöpfe,
+       Navigation, Datums- und Zeitangaben, Medium = Namen von
+       Karten/Kacheln und die Wortmarke. */
     --font-light: "Nudica-Light", -apple-system, "Segoe UI", Roboto, sans-serif;
+    --font-regular: "Nudica-Regular", -apple-system, "Segoe UI", Roboto, sans-serif;
     --font-medium: "Nudica-Medium", -apple-system, "Segoe UI", Roboto, sans-serif;
+
+    /* Formen: am Browser eckig und ruhig, auf dem Handy runder. */
+    --radius-karte: 4px;
+    --radius-knopf: 6px;
+    --radius-feld: 6px;
+
+    /* Seitenrand - auf dem Handy schmaler (siehe unten). */
+    --rand: 64px;
 }
 
-/* Kleiner Icon-Button, z.B. Start-Icon oben rechts in jeder App –
-   gemeinsam definiert, damit er überall gleich aussieht. */
-.icon-btn {
-    width: auto;
-    background: none;
-    border: none;
-    color: var(--text-muted);
-    padding: 6px;
-    border-radius: 8px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    text-decoration: none;
-    cursor: pointer;
-    min-height: auto;
+@media (max-width: 899px) {
+
+    :root {
+        --radius-karte: 14px;
+        --radius-knopf: 10px;
+        --radius-feld: 10px;
+        --rand: 16px;
+    }
+
+}
+
+*,
+*::before,
+*::after {
+    box-sizing: border-box;
+    -webkit-tap-highlight-color: transparent;
+}
+
+html,
+body {
     margin: 0;
-}
-
-.icon-btn:hover {
-    background: var(--surface-2);
+    background: var(--bg);
     color: var(--text);
-}
-
-/* Overlay/Sheet – z.B. für die Hilfe-Box oder Editor-Formulare. In jeder
-   App gleich benutzbar: <div class="overlay hidden"><div class="sheet">
-   <div class="sheet-head"><h2>…</h2><button class="icon-btn">✕</button>
-   </div>…Inhalt…</div></div> */
-.overlay {
-    position: fixed;
-    inset: 0;
-    background: rgba(30, 26, 20, 0.45);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    z-index: 20;
-    padding: 20px;
-}
-
-.overlay.hidden {
-    display: none;
-}
-
-.sheet {
-    background: var(--surface);
-    color: var(--text);
-    width: 100%;
-    max-width: 480px;
-    max-height: 90vh;
-    overflow-y: auto;
-    border-radius: 16px;
-    padding: 20px;
     font-family: var(--font-light);
-}
-
-.sheet-head {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    margin-bottom: 14px;
-}
-
-.sheet-head h2 {
-    font-family: var(--font-medium);
-    font-size: 1.1rem;
-    margin: 0;
-}
-
-.sheet p {
-    font-size: 0.9rem;
-    line-height: 1.5;
-    margin: 0;
-}
-
-/* Klon, der beim Verschieben (siehe shared/drag-reorder.js) dem
-   Finger/Mauszeiger folgt - das echte Element bleibt in der Liste und
-   wird dort per .dragging (pro Modul definiert) abgeblendet. */
-.ziehen-klon {
-    opacity: 0.92;
-    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.28);
+    font-size: 15px;
+    line-height: 1.45;
 }
 
 /* Element ausblenden - gilt in allen Modulen, auch ausserhalb von
@@ -210,92 +94,670 @@
     display: none !important;
 }
 
-/* Anmeldedialog (shared/zugang.js). Die Knopffarben kommen aus dem
-   jeweiligen Modul, damit der Dialog überall dazupasst. */
-.zugang-sheet .zugang-text {
-    font-size: 0.88rem;
-    line-height: 1.5;
+/* ============================================================
+   Icons (shared/icons.svg)
+   Immer in Textfarbe, nie auf farbigem Grund:
+   <svg class="ic"><use href="../shared/icons.svg#kalender"/></svg>
+   ============================================================ */
+
+.ic {
+    width: 20px;
+    height: 20px;
+    flex: none;
+    display: inline-block;
+    vertical-align: -0.22em;
+    color: inherit;
+    pointer-events: none;
+}
+
+.ic-klein {
+    width: 15px;
+    height: 15px;
+}
+
+.ic-gross {
+    width: 26px;
+    height: 26px;
+}
+
+/* ============================================================
+   Kopfzeile: Wortmarke links, Modul-Links rechts, aktives Modul
+   unterstrichen. Auf dem Handy wird daraus "‹ Cortasiell".
+   shared/zugang.js hängt das Zahnrad in .kopf-aktionen.
+   ============================================================ */
+
+.kopfzeile {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    padding: 16px var(--rand);
+    padding-top: max(16px, env(safe-area-inset-top));
+    background: var(--bg);
+    border-bottom: 1px solid var(--border);
+}
+
+.wortmarke {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    margin-right: auto;
+    font-family: var(--font-medium);
+    font-size: 17px;
+    letter-spacing: -0.01em;
+    color: var(--text);
+    text-decoration: none;
+    white-space: nowrap;
+}
+
+/* Der Zurück-Pfeil vor der Wortmarke gehört dem Handy. */
+.wortmarke .ic {
+    display: none;
+    margin-left: -4px;
+}
+
+.modulnav {
+    display: flex;
+    align-items: center;
+    gap: 26px;
+}
+
+.modulnav a {
+    font-family: var(--font-regular);
+    font-size: 14.5px;
     color: var(--text-muted);
-    margin: 0 0 14px;
+    text-decoration: none;
+    padding-bottom: 3px;
+    border-bottom: 1px solid transparent;
+    white-space: nowrap;
+}
+
+.modulnav a:hover {
+    color: var(--text);
+}
+
+.modulnav a.aktiv {
+    color: var(--text);
+    border-bottom-color: var(--text);
+}
+
+.kopf-aktionen {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+}
+
+@media (max-width: 899px) {
+
+    .kopfzeile {
+        padding-top: max(10px, env(safe-area-inset-top));
+        padding-bottom: 10px;
+        border-bottom: none;
+    }
+
+    .wortmarke {
+        font-family: var(--font-regular);
+        font-size: 16px;
+        color: var(--text-muted);
+    }
+
+    .wortmarke .ic {
+        display: inline-block;
+        width: 18px;
+        height: 18px;
+    }
+
+    .modulnav {
+        display: none;
+    }
+
+}
+
+/* ============================================================
+   Seitengerüst: grosser Titel, eine Zeile Untertitel, Aktionen
+   rechts daneben.
+   ============================================================ */
+
+.seite {
+    padding: 0 var(--rand) 64px;
+}
+
+.seiten-kopf {
+    display: flex;
+    align-items: flex-end;
+    gap: 24px;
+    padding: 40px 0 26px;
+}
+
+.seiten-kopf .titelblock {
+    flex: 1;
+    min-width: 0;
+}
+
+.seiten-titel {
+    font-family: var(--font-light);
+    font-size: 44px;
+    font-weight: normal;
+    letter-spacing: -0.025em;
+    line-height: 1.02;
+    margin: 0;
+    color: var(--text);
+}
+
+.seiten-untertitel {
+    font-family: var(--font-regular);
+    font-size: 14.5px;
+    color: var(--text-muted);
+    margin: 10px 0 0;
+}
+
+.kopf-knoepfe {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex: none;
+    padding-bottom: 4px;
+}
+
+/* Rubriktitel über Karten und Listenabschnitten. */
+.rubrik {
+    font-family: var(--font-regular);
+    font-size: 11.5px;
+    text-transform: uppercase;
+    letter-spacing: 2.2px;
+    color: var(--text-muted);
+    margin: 0 0 12px;
+}
+
+@media (max-width: 899px) {
+
+    .seite {
+        padding-bottom: 48px;
+    }
+
+    .seiten-kopf {
+        display: block;
+        padding: 6px 0 18px;
+    }
+
+    .seiten-titel {
+        font-size: 32px;
+    }
+
+    .seiten-untertitel {
+        font-size: 13.5px;
+        margin-top: 4px;
+    }
+
+    .kopf-knoepfe {
+        padding: 14px 0 0;
+    }
+
+}
+
+/* ============================================================
+   Karten
+   ============================================================ */
+
+.karte {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-karte);
+}
+
+/* Zeilen in einer Karte trennen sich durch eine sehr leichte Linie. */
+.karte-zeile + .karte-zeile {
+    border-top: 1px solid var(--surface-2);
+}
+
+/* ============================================================
+   Knöpfe: sekundär (Rahmen) ist die Vorgabe, .primaer ist gefüllt.
+   Module überschreiben das nur noch im Einzelfall.
+   ============================================================ */
+
+button,
+.knopf {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    box-sizing: border-box;
+    padding: 10px 16px;
+    min-height: 40px;
+    font-family: var(--font-regular);
+    font-size: 14.5px;
+    line-height: 1.2;
+    color: var(--text);
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-knopf);
+    text-decoration: none;
+    cursor: pointer;
+}
+
+button:hover,
+.knopf:hover {
+    background: var(--surface-2);
+}
+
+button:disabled {
+    opacity: 0.55;
+    cursor: default;
+}
+
+.primaer {
+    background: var(--primaer);
+    color: var(--primaer-text);
+    border-color: var(--primaer);
+}
+
+.primaer:hover {
+    background: var(--dunkel-70);
+    border-color: var(--dunkel-70);
+}
+
+/* Knopf, der nur aus einem Icon besteht (Hilfe, Zahnrad, Zeilen-
+   aktionen). Bewusst ohne Rahmen und ohne Fläche. */
+.icon-btn {
+    width: auto;
+    min-height: auto;
+    padding: 7px;
+    margin: 0;
+    background: none;
+    border: none;
+    border-radius: var(--radius-knopf);
+    color: var(--text-muted);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    text-decoration: none;
+    cursor: pointer;
+}
+
+.icon-btn:hover {
+    background: var(--surface-2);
+    color: var(--text);
+}
+
+/* Runder, gefüllter +-Knopf - auf dem Handy die Hauptaktion. */
+.rund-knopf {
+    width: 34px;
+    height: 34px;
+    min-height: 0;
+    padding: 0;
+    border-radius: 50%;
+    background: var(--primaer);
+    color: var(--primaer-text);
+    border: none;
+    flex: none;
+}
+
+.rund-knopf:hover {
+    background: var(--dunkel-70);
+}
+
+/* Dezenter Textlink ("Alle löschen", "Papierkorb · 2"). */
+.text-link {
+    min-height: 0;
+    padding: 2px 0;
+    background: none;
+    border: none;
+    border-radius: 0;
+    color: var(--text-muted);
+    font-size: 13px;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+    gap: 6px;
+}
+
+.text-link:hover {
+    background: none;
+    color: var(--text);
+}
+
+/* ============================================================
+   Segmentumschalter (Tag / Woche / Monat)
+   ============================================================ */
+
+.segment {
+    display: inline-flex;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-knopf);
+    background: var(--surface);
+    overflow: hidden;
+    flex: none;
+}
+
+.segment button {
+    min-height: 34px;
+    padding: 7px 18px;
+    background: none;
+    border: none;
+    border-radius: 0;
+    color: var(--text-muted);
+}
+
+.segment button:hover {
+    background: var(--surface-2);
+    color: var(--text);
+}
+
+.segment button.aktiv {
+    background: var(--primaer);
+    color: var(--primaer-text);
+}
+
+/* ============================================================
+   Chips und Etiketten
+   ============================================================ */
+
+.chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 0;
+    padding: 6px 13px;
+    font-family: var(--font-regular);
+    font-size: 13px;
+    border-radius: 999px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    color: var(--text);
+}
+
+.chip:hover {
+    background: var(--surface-2);
+}
+
+.chip.aktiv {
+    background: var(--primaer);
+    color: var(--primaer-text);
+    border-color: var(--primaer);
+}
+
+.chip.aktiv:hover {
+    background: var(--dunkel-70);
+    border-color: var(--dunkel-70);
+}
+
+/* Kleines Etikett in Listen ("Inventar", "Link", Bezeichnung). */
+.etikett {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 3px 8px;
+    font-family: var(--font-regular);
+    font-size: 11.5px;
+    line-height: 1.5;
+    border-radius: 4px;
+    background: var(--surface-2);
+    color: var(--text-muted);
+    white-space: nowrap;
+}
+
+/* Personen-Etiketten sind gefüllt - sie sollen auffallen. */
+.etikett.person {
+    background: var(--primaer);
+    color: var(--primaer-text);
+}
+
+/* ============================================================
+   Formularfelder
+   ============================================================ */
+
+input[type="text"],
+input[type="tel"],
+input[type="email"],
+input[type="url"],
+input[type="number"],
+input[type="date"],
+input[type="time"],
+input[type="password"],
+input[type="search"],
+textarea,
+select {
+    box-sizing: border-box;
+    padding: 10px 12px;
+    font-family: var(--font-light);
+    font-size: 14.5px;
+    color: var(--text);
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-feld);
+}
+
+textarea {
+    resize: vertical;
+    line-height: 1.45;
+}
+
+input:focus,
+textarea:focus,
+select:focus {
+    outline: none;
+    border-color: var(--text-leise);
+}
+
+input::placeholder,
+textarea::placeholder {
+    color: var(--text-leise);
+}
+
+/* Eckige Checkbox im Stil der Entwürfe. */
+input[type="checkbox"] {
+    appearance: none;
+    -webkit-appearance: none;
+    width: 19px;
+    height: 19px;
+    margin: 0;
+    flex: none;
+    border: 1px solid var(--text-leise);
+    border-radius: 3px;
+    background: var(--surface);
+    cursor: pointer;
+    position: relative;
+}
+
+input[type="checkbox"]:checked {
+    background: var(--dunkel-45);
+    border-color: var(--dunkel-45);
+}
+
+input[type="checkbox"]:checked::after {
+    content: "";
+    position: absolute;
+    left: 6px;
+    top: 2px;
+    width: 4px;
+    height: 9px;
+    border: solid var(--hell);
+    border-width: 0 1.6px 1.6px 0;
+    transform: rotate(45deg);
+}
+
+/* Nur am Browser bzw. nur auf dem Handy sichtbar. */
+.nur-handy {
+    display: none;
+}
+
+@media (max-width: 899px) {
+
+    .nur-handy {
+        display: inline-flex;
+    }
+
+    .nur-browser {
+        display: none !important;
+    }
+
+}
+
+.hinweis-text {
+    color: var(--text-muted);
+    font-size: 13.5px;
+    margin: 10px 0 0;
+}
+
+/* ============================================================
+   Overlay und Sheet - Hilfe, Editoren, Anmeldung.
+   Am Browser mittig, auf dem Handy von unten herein.
+   ============================================================ */
+
+.overlay {
+    position: fixed;
+    inset: 0;
+    background: var(--overlay);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 20;
+    padding: 24px;
+}
+
+.overlay.hidden {
+    display: none;
+}
+
+.sheet {
+    background: var(--bg);
+    color: var(--text);
+    width: 100%;
+    max-width: 520px;
+    max-height: 90vh;
+    overflow-y: auto;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-karte);
+    padding: 22px;
+    font-family: var(--font-light);
+}
+
+.sheet-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 16px;
+}
+
+.sheet-head h2 {
+    font-family: var(--font-medium);
+    font-size: 16px;
+    font-weight: normal;
+    margin: 0;
+}
+
+.sheet p {
+    font-size: 14px;
+    line-height: 1.55;
+    margin: 0;
+}
+
+/* Gruppen im Editor-Sheet: helle Karten wie in den Entwürfen. */
+.sheet-gruppe {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-karte);
+    padding: 2px 14px;
+    margin-top: 12px;
+}
+
+@media (max-width: 899px) {
+
+    .overlay {
+        align-items: flex-end;
+        padding: 0;
+    }
+
+    .sheet {
+        max-width: none;
+        max-height: 92dvh;
+        border: none;
+        border-radius: 18px 18px 0 0;
+        padding: 18px 16px;
+        padding-bottom: max(20px, env(safe-area-inset-bottom));
+    }
+
+    /* Griff oben am Bottom-Sheet. */
+    .sheet::before {
+        content: "";
+        display: block;
+        width: 38px;
+        height: 4px;
+        margin: 0 auto 14px;
+        border-radius: 2px;
+        background: var(--border);
+    }
+
+}
+
+/* Klon, der beim Verschieben (siehe shared/drag-reorder.js) dem
+   Finger/Mauszeiger folgt - das echte Element bleibt in der Liste und
+   wird dort per .dragging (pro Modul definiert) abgeblendet. */
+.ziehen-klon {
+    opacity: 0.92;
+    box-shadow: 0 10px 28px var(--overlay);
+}
+
+/* ============================================================
+   Anmeldedialog (shared/zugang.js)
+   ============================================================ */
+
+.zugang-sheet .zugang-text {
+    font-size: 14px;
+    line-height: 1.55;
+    color: var(--text-muted);
+    margin: 0 0 16px;
 }
 
 .zugang-label {
     display: block;
-    font-size: 0.85rem;
+    font-family: var(--font-regular);
+    font-size: 13px;
     color: var(--text-muted);
-    margin-bottom: 10px;
+    margin-bottom: 12px;
 }
 
 .zugang-label input {
     display: block;
     width: 100%;
-    box-sizing: border-box;
-    margin-top: 4px;
-    padding: 11px;
-    font-family: inherit;
-    font-size: 1rem;
-    border: none;
-    border-radius: 10px;
-    background: var(--surface-2);
-    color: var(--text);
+    margin-top: 5px;
+    font-size: 15px;
 }
 
 .zugang-meldung {
-    font-size: 0.85rem;
-    color: var(--rot-dunkel);
+    font-size: 13px;
+    color: var(--text);
     min-height: 1.2em;
-    margin: 2px 0 6px;
-}
-
-/* Solange niemand angemeldet ist, fällt das Zahnrad leicht auf. */
-.icon-btn.zugang-noetig {
-    color: var(--rot);
-}
-
-.zugang-hinweis {
-    font-size: 0.75rem;
-    font-weight: normal;
-    color: var(--text-muted);
+    margin: 2px 0 8px;
 }
 
 .zugang-meldung b {
     font-family: var(--font-medium);
 }
 
-/* Knöpfe im Anmeldedialog. Die Module stylen <button> jeweils selbst,
-   die Startseite nicht - deshalb hier ein eigener, überall gleicher
-   Grundstil in der Hauptfarbe. */
-.zugang-sheet button:not(.icon-btn) {
-    display: block;
-    width: 100%;
-    box-sizing: border-box;
-    margin-top: 8px;
-    padding: 12px;
-    min-height: 44px;
-    border: none;
-    border-radius: 12px;
-    background: var(--akzent-haupt);
-    color: white;
-    font-family: var(--font-medium);
-    font-size: 1rem;
-    cursor: pointer;
+.zugang-hinweis {
+    font-size: 11.5px;
+    color: var(--text-leise);
 }
 
-.zugang-sheet button:not(.icon-btn):hover {
-    background: var(--akzent-haupt-dunkel);
-}
-
-.zugang-sheet button:disabled {
-    opacity: 0.6;
-    cursor: default;
-}
-
-.zugang-sheet .abbrechen-button {
-    background: var(--surface);
-    color: var(--text-muted);
-    border: 1px solid var(--border);
-}
-
-.zugang-sheet .abbrechen-button:hover {
+/* Solange niemand angemeldet ist, fällt das Zahnrad leicht auf. */
+.icon-btn.zugang-noetig {
+    color: var(--text);
     background: var(--surface-2);
+}
+
+.zugang-sheet button:not(.icon-btn) {
+    display: flex;
+    width: 100%;
+    margin-top: 8px;
+}
+
+.zugang-sheet #zugangSpeichernKnopf {
+    background: var(--primaer);
+    color: var(--primaer-text);
+    border-color: var(--primaer);
+}
+
+.zugang-sheet #zugangSpeichernKnopf:hover {
+    background: var(--dunkel-70);
+    border-color: var(--dunkel-70);
 }

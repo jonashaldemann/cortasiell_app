@@ -1,90 +1,347 @@
-* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
-
-html, body {
-    height: 100%;
-    margin: 0;
-    background: var(--bg);
-    color: var(--text);
-    font-family: var(--font-light);
-}
+/* ============================================================
+   Startseite. Am Browser eine Webseite mit Hero-Bild, auf dem
+   Handy ein Bildstreifen mit hellen Kacheln darunter.
+   Grundlagen (Schrift, Farben, Knöpfe, Karten) stehen in
+   shared/theme.css bzw. shared/farbpalette.css.
+   ============================================================ */
 
 body {
     display: flex;
     flex-direction: column;
-    padding-bottom: env(safe-area-inset-bottom);
+    min-height: 100dvh;
 }
 
-.topbar {
-    padding: 16px 20px calc(10px + env(safe-area-inset-top)) 20px;
-    padding-top: max(16px, env(safe-area-inset-top));
-    display: grid;
-    grid-template-columns: 1fr auto 1fr;
-    align-items: center;
+/* --- Hero ------------------------------------------------- */
+
+.hero {
+    position: relative;
+    height: 620px;
+    overflow: hidden;
+    background: var(--dunkel);
 }
 
-/* Titel in der Mitte, das Zahnrad (shared/zugang.js) rechts davon. */
-.topbar h1 {
-    grid-column: 2;
-}
-
-.topbar .icon-btn {
-    grid-column: 3;
-    justify-self: end;
-}
-
-.topbar h1 {
-    font-family: var(--font-medium);
-    font-size: 20px;
-    font-weight: normal;
-    letter-spacing: 0.2px;
-    margin: 0;
-    color: var(--text);
-}
-
-main {
-    flex: 1;
-    padding: 0 16px 24px;
-    max-width: 480px;
-    margin: 0 auto;
+.hero-bild {
+    position: absolute;
+    inset: 0;
     width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
 }
 
-.tile-grid {
-    display: grid;
-    grid-template-columns: repeat(3, 1fr);
-    gap: 20px 8px;
+/* Leichter Verlauf oben und unten, damit Navigation und Titel auf
+   jedem Bildausschnitt lesbar bleiben. */
+.hero::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background:
+        linear-gradient(to bottom, var(--bild-verlauf) 0, transparent 220px),
+        linear-gradient(to top, var(--bild-verlauf) 0, transparent 300px);
 }
 
-.tile {
+.hero-nav,
+.hero-titel {
+    position: relative;
+    z-index: 2;
+}
+
+.hero-nav {
     display: flex;
-    flex-direction: column;
     align-items: center;
-    gap: 8px;
+    gap: 16px;
+    padding: 20px var(--rand);
+    padding-top: max(20px, env(safe-area-inset-top));
+    color: var(--auf-bild);
+}
+
+.hero-nav .wortmarke,
+.hero-nav .modulnav a,
+.hero-nav .icon-btn {
+    color: var(--auf-bild);
+}
+
+.hero-nav .modulnav a:hover {
+    border-bottom-color: var(--auf-bild);
+}
+
+.hero-nav .icon-btn:hover,
+.hero-nav .icon-btn.zugang-noetig {
+    background: color-mix(in srgb, var(--auf-bild) 18%, transparent);
+    color: var(--auf-bild);
+}
+
+.hero-titel {
+    position: absolute;
+    left: var(--rand);
+    right: var(--rand);
+    bottom: 48px;
+    color: var(--auf-bild);
+}
+
+.hero-titel h1 {
+    font-family: var(--font-light);
+    font-size: 96px;
+    font-weight: normal;
+    letter-spacing: -0.035em;
+    line-height: 0.98;
+    margin: 0;
+}
+
+.hero-titel p {
+    font-family: var(--font-light);
+    font-size: 19px;
+    margin: 20px 0 0;
+    max-width: 44em;
+}
+
+/* --- Abschnitte ------------------------------------------- */
+
+main.seite {
+    flex: 1;
+    padding-top: 44px;
+}
+
+.abschnitt {
+    margin-bottom: 44px;
+}
+
+.abschnitt:last-child {
+    margin-bottom: 0;
+}
+
+/* --- "Als Nächstes" --------------------------------------- */
+
+.vorschau-raster {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 14px;
+}
+
+.vorschau-karte {
+    display: block;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-karte);
+    padding: 20px 22px 22px;
     text-decoration: none;
     color: var(--text);
-    padding: 6px 2px;
-    border-radius: 16px;
 }
 
-.tile:active {
-    background: var(--surface-2);
+.vorschau-karte:hover {
+    border-color: var(--text-leise);
 }
 
-.tile-icon {
-    width: 56px;
-    height: 56px;
-    border-radius: 16px;
+.vorschau-karte .rubrik {
+    margin-bottom: 10px;
+}
+
+.vorschau-karte .vorschau-titel {
+    display: block;
+    font-family: var(--font-light);
+    font-size: 27px;
+    letter-spacing: -0.02em;
+    line-height: 1.12;
+    margin-bottom: 8px;
+}
+
+.vorschau-karte .vorschau-detail {
+    display: block;
+    font-family: var(--font-regular);
+    font-size: 13.5px;
+    color: var(--text-muted);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+/* --- Bereiche --------------------------------------------- */
+
+.bereich-raster {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 14px;
+}
+
+.bereich {
+    display: flex;
+    flex-direction: column;
+    min-height: 168px;
+    padding: 20px 22px 22px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-karte);
+    text-decoration: none;
+    color: var(--text);
+}
+
+.bereich .ic {
+    margin-bottom: auto;
+}
+
+.bereich-name {
+    font-family: var(--font-medium);
+    font-size: 15.5px;
+    margin-top: 28px;
+}
+
+.bereich-text {
+    font-family: var(--font-light);
+    font-size: 13.5px;
+    color: var(--text-muted);
+    margin-top: 3px;
+}
+
+/* Beim Überfahren füllt sich die Karte dunkel, Text und Icon werden
+   hell - wie "Kalender" im Entwurf. */
+.bereich:hover {
+    background: var(--primaer);
+    border-color: var(--primaer);
+    color: var(--primaer-text);
+}
+
+.bereich:hover .bereich-text {
+    color: color-mix(in srgb, var(--primaer-text) 72%, transparent);
+}
+
+/* --- Fusszeile -------------------------------------------- */
+
+.fusszeile {
     display: flex;
     align-items: center;
-    justify-content: center;
-    flex: none;
-    color: #fff;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 18px var(--rand);
+    padding-bottom: max(18px, env(safe-area-inset-bottom));
+    border-top: 1px solid var(--border);
+    font-family: var(--font-regular);
+    font-size: 12.5px;
+    color: var(--text-leise);
 }
 
-.tile-label {
-    font-family: var(--font-medium);
-    font-size: 12px;
-    font-weight: normal;
-    text-align: center;
-    line-height: 1.25;
+/* ============================================================
+   Handy
+   ============================================================ */
+
+@media (max-width: 899px) {
+
+    .hero {
+        height: 200px;
+        margin: 10px var(--rand) 0;
+        border-radius: var(--radius-karte);
+    }
+
+    .hero::after {
+        background: linear-gradient(to top, var(--bild-verlauf) 0, transparent 140px);
+    }
+
+    .hero-nav {
+        padding: 10px 12px;
+        padding-top: max(10px, env(safe-area-inset-top));
+        justify-content: flex-end;
+    }
+
+    /* Auf dem Handy trägt der Titel im Bild den Namen - die Wortmarke
+       in der Navigation wäre doppelt. */
+    .hero-nav .wortmarke {
+        display: none;
+    }
+
+    .hero-titel {
+        left: 18px;
+        right: 18px;
+        bottom: 14px;
+    }
+
+    .hero-titel h1 {
+        font-size: 34px;
+        letter-spacing: -0.03em;
+    }
+
+    .hero-titel p {
+        display: none;
+    }
+
+    main.seite {
+        padding-top: 16px;
+    }
+
+    .abschnitt {
+        margin-bottom: 28px;
+    }
+
+    .vorschau-raster {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 10px;
+    }
+
+    .vorschau-karte {
+        padding: 14px 16px 16px;
+    }
+
+    .vorschau-karte .vorschau-titel {
+        font-size: 22px;
+    }
+
+    /* Helle Kacheln im 2er-Raster: Icon oben links, Name unten links. */
+    .bereich-raster {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 10px;
+    }
+
+    .bereich {
+        min-height: 104px;
+        padding: 14px 16px;
+    }
+
+    .bereich-name {
+        font-size: 14.5px;
+        margin-top: 10px;
+    }
+
+    .bereich-text {
+        display: none;
+    }
+
+    /* Ohne Mauszeiger gibt es kein Überfahren - die Kachel bleibt hell
+       und quittiert nur den Druck. */
+    .bereich:hover {
+        background: var(--surface);
+        border-color: var(--border);
+        color: var(--text);
+    }
+
+    .bereich:active {
+        background: var(--surface-2);
+    }
+
+    .fusszeile {
+        padding: 14px var(--rand);
+        padding-bottom: max(14px, env(safe-area-inset-bottom));
+        font-size: 11.5px;
+    }
+
+}
+
+/* Zwischenbreiten: Navigation enger setzen, damit alle Module in die
+   Kopfzeile passen, bevor sie auf dem Handy ganz verschwindet. */
+@media (min-width: 900px) and (max-width: 1200px) {
+
+    .hero-nav .modulnav {
+        gap: 16px;
+    }
+
+    .hero-nav .modulnav a {
+        font-size: 13.5px;
+    }
+
+    .hero-titel h1 {
+        font-size: 72px;
+    }
+
+    .bereich-raster {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+
 }

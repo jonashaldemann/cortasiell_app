@@ -1,6 +1,10 @@
-const CACHE_NAME = "cortasiell-inventar-v4";
+const CACHE_NAME = "cortasiell-inventar-v5";
 
 const FILES_TO_CACHE = [
+    "../shared/farbpalette.css",
+    "../shared/icons.svg",
+    "../shared/speicher.js",
+    "../shared/zugang.js",
     "./",
     "./index.html",
     "./style.css",

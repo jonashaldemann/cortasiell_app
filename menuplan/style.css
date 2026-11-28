@@ -1,137 +1,153 @@
-* {
-    box-sizing: border-box;
+/* ============================================================
+   Menüplan. Am Browser eine Tabelle (Tag · Küchenchef · Zmorge ·
+   Zmittag · Znacht) mit einer Spalte für Einkaufsliste und Ideen
+   daneben; auf dem Handy eine Karte pro Tag.
+
+   Seitengerüst, Karten, Knöpfe und Chips kommen aus
+   shared/theme.css.
+   ============================================================ */
+
+.mp-raster {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 340px;
+    gap: 40px;
+    align-items: start;
 }
 
-body {
-    font-family: var(--font-light);
-    font-size: 15px;
-    background-color: var(--bg);
-    color: var(--text);
-    margin: 0;
-    padding: 20px;
+/* --- Tabelle --- */
+
+.mp-tabelle {
+    overflow: hidden;
 }
 
-.kopfzeile {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    max-width: min(1400px, 96vw);
-    margin: 0 auto 8px;
+.mp-kopf,
+.mp-zeile {
+    display: grid;
+    grid-template-columns: 150px 190px minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr);
+    align-items: stretch;
 }
 
-h1 {
-    font-family: var(--font-medium);
-    font-size: 1.3rem;
-    color: var(--text);
-    margin: 0;
-    flex: 1;
-}
-
-.hinweis-text {
-    max-width: min(1400px, 96vw);
-    margin: 0 auto 16px;
+.mp-kopf {
+    font-family: var(--font-regular);
+    font-size: 11.5px;
+    text-transform: uppercase;
+    letter-spacing: 2.2px;
     color: var(--text-muted);
-    font-size: 0.85rem;
+    border-bottom: 1px solid var(--border);
 }
 
-.menuplan-liste {
-    max-width: min(1400px, 96vw);
-    margin: 0 auto 24px;
+.mp-kopf span {
+    padding: 13px 16px;
+}
+
+.mp-tag {
     display: flex;
-    gap: 14px;
-    overflow-x: auto;
-    padding-bottom: 10px;
+    flex-direction: column;
+    justify-content: center;
+    gap: 2px;
+    padding: 14px 16px;
 }
 
-.tag-spalte {
-    flex: 0 0 230px;
-    background: var(--surface);
-    border-radius: 14px;
-    padding: 14px;
+.mp-datum {
+    font-family: var(--font-medium);
+    font-size: 14.5px;
+}
+
+.mp-anwesende {
+    font-size: 12.5px;
+    color: var(--text-muted);
+}
+
+.mp-chef {
+    display: flex;
+    flex-wrap: wrap;
+    align-content: center;
+    gap: 6px;
+    padding: 14px 16px 14px 0;
+}
+
+.mp-chef .chip {
+    padding: 5px 11px;
+    font-size: 12.5px;
+}
+
+/* Die Mahlzeiten bleiben direkt editierbar, sehen aber wie
+   Tabellenzellen aus. */
+.mp-feld {
+    display: flex;
+    flex-direction: column;
+    border-left: 1px solid var(--surface-2);
+}
+
+.mp-feld .rubrik {
+    display: none;
+}
+
+.mp-feld textarea {
+    flex: 1;
+    width: 100%;
+    min-height: 68px;
+    padding: 14px 16px;
+    font-family: var(--font-light);
+    font-size: 14.5px;
+    background: none;
+    border: none;
+    border-radius: 0;
+    resize: vertical;
+}
+
+/* Der Ziehgriff der Textfelder wäre in jeder Zelle sichtbar - er
+   erscheint erst, wenn man wirklich in der Zelle schreibt. */
+.mp-feld textarea:not(:focus) {
+    resize: none;
+}
+
+.mp-feld textarea:focus {
+    background: var(--surface-2);
+    outline: none;
+}
+
+.mp-feld textarea::placeholder {
+    color: var(--text-leise);
+}
+
+.mp-leer {
+    color: var(--text-muted);
+    font-size: 13.5px;
+    padding: 18px;
+    margin: 0;
+}
+
+/* --- Rechte Spalte --- */
+
+.mp-spalte {
+    display: flex;
+    flex-direction: column;
+    gap: 30px;
+}
+
+.mp-karte {
     display: flex;
     flex-direction: column;
     gap: 10px;
+    padding: 18px;
 }
 
-.tag-datum {
-    font-family: var(--font-medium);
-    font-size: 1rem;
-    color: var(--text);
+.mp-karte-text {
+    margin: 0 0 6px;
 }
 
-.anwesende-chips {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 6px;
-}
-
-.anwesend-chip {
-    width: auto;
-    margin: 0;
-    padding: 5px 10px;
-    min-height: auto;
-    border-radius: 999px;
-    background: var(--surface-2);
-    color: var(--text);
-    font-family: var(--font-light);
-    font-weight: normal;
-    font-size: 0.8rem;
-}
-
-.anwesend-chip:hover {
-    background: var(--border);
-}
-
-.anwesend-chip.chef {
-    background: var(--akzent-menueplan);
-    color: #fff;
-    font-family: var(--font-medium);
-}
-
-.anwesend-chip.chef:hover {
-    background: var(--akzent-menueplan-dunkel);
-}
-
-.mahlzeit-label {
-    font-size: 0.75rem;
-    color: var(--text-muted);
-    display: block;
-    margin-top: 4px;
-}
-
-.tag-spalte textarea {
+.mp-karte button {
     width: 100%;
-    padding: 8px 10px;
-    font-family: inherit;
-    font-size: 0.85rem;
-    border: none;
-    border-radius: 8px;
-    background: var(--surface-2);
-    color: var(--text);
-    box-sizing: border-box;
-    resize: vertical;
-    min-height: 44px;
 }
 
-.ki-vorschlaege-button {
-    display: block; /* <button> ist sonst inline-block - margin:auto würde nicht zentrieren */
-    max-width: min(1400px, 96vw);
-    margin: 16px auto 0;
-    width: 100%;
-    background: var(--surface);
-    color: var(--text);
-    border: 1px dashed var(--border);
-    font-family: var(--font-medium);
-}
-
-.ki-vorschlaege-button:hover {
-    background: var(--surface-2);
-}
+/* --- Rezeptkarten im Vorschlags-Sheet --- */
 
 .rezept-karte {
-    background: var(--surface-2);
-    border-radius: 12px;
-    padding: 14px 16px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-karte);
+    padding: 16px 18px;
     margin-bottom: 12px;
 }
 
@@ -141,89 +157,106 @@ h1 {
 
 .rezept-karte h3 {
     font-family: var(--font-medium);
-    font-size: 1rem;
+    font-size: 15px;
+    font-weight: normal;
     margin: 0 0 6px;
-    color: var(--text);
 }
 
 .rezept-karte p {
-    font-size: 0.9rem;
+    font-size: 14px;
     margin: 0 0 6px;
-    color: var(--text);
 }
 
 .rezept-karte .zusatz-zutaten {
-    font-size: 0.8rem;
+    font-size: 12.5px;
     color: var(--text-muted);
     margin: 0;
 }
 
-.schnell-einkauf {
-    max-width: min(1400px, 96vw);
-    margin: 0 auto;
-    background: var(--surface);
-    border-radius: 14px;
-    padding: 16px;
-}
+/* ============================================================
+   Handy: eine Karte pro Tag
+   ============================================================ */
 
-.schnell-einkauf h2 {
-    font-family: var(--font-medium);
-    font-size: 0.85rem;
-    color: var(--text-muted);
-    margin: 0 0 10px;
-    text-transform: uppercase;
-    letter-spacing: 0.03em;
-}
+@media (max-width: 899px) {
 
-.schnell-einkauf-reihe {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-}
+    .mp-raster {
+        display: flex;
+        flex-direction: column;
+        align-items: stretch;
+        gap: 26px;
+    }
 
-.schnell-einkauf-reihe input[type="text"] {
-    padding: 10px 12px;
-    font-family: inherit;
-    font-size: 0.9rem;
-    border: none;
-    border-radius: 10px;
-    background: var(--surface-2);
-    color: var(--text);
-    box-sizing: border-box;
-}
+    .mp-kopf {
+        display: none;
+    }
 
-#schnellItemFeld {
-    flex: 2;
-    min-width: 160px;
-}
+    /* Die Tabelle löst sich in einzelne Karten auf. */
+    .mp-tabelle {
+        background: none;
+        border: none;
+        border-radius: 0;
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+        overflow: visible;
+    }
 
-#schnellNameFeld {
-    flex: 1;
-    min-width: 120px;
-}
+    .mp-zeile {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: var(--radius-karte);
+        padding: 14px 16px;
+    }
 
-.schnell-einkauf-reihe button {
-    width: auto;
-    flex: none;
-    margin-top: 0;
-    padding: 10px 16px;
-}
+    .mp-zeile.karte-zeile + .mp-zeile.karte-zeile {
+        border-top: 1px solid var(--border);
+    }
 
-button {
-    width: 100%;
-    padding: 12px;
-    margin-top: 8px;
-    border: none;
-    border-radius: 12px;
-    background: var(--akzent-menueplan);
-    color: #fff;
-    font-family: var(--font-medium);
-    font-size: 1rem;
-    font-weight: bold;
-    cursor: pointer;
-    min-height: 44px;
-}
+    .mp-tag {
+        padding: 0;
+    }
 
-button:hover {
-    background: var(--akzent-menueplan-dunkel);
+    .mp-chef {
+        grid-column: 2;
+        grid-row: 1;
+        justify-content: flex-end;
+        align-content: flex-start;
+        padding: 0;
+    }
+
+    .mp-feld {
+        grid-column: 1 / -1;
+        display: grid;
+        grid-template-columns: 72px minmax(0, 1fr);
+        align-items: baseline;
+        gap: 10px;
+        border-left: none;
+        margin-top: 10px;
+    }
+
+    .mp-feld .rubrik {
+        display: block;
+        margin: 0;
+        letter-spacing: 1.6px;
+    }
+
+    .mp-feld textarea {
+        min-height: 0;
+        padding: 0;
+        font-size: 14.5px;
+    }
+
+    .mp-feld textarea:focus {
+        background: var(--surface-2);
+        border-radius: var(--radius-feld);
+        padding: 4px 8px;
+        margin: -4px -8px;
+    }
+
+    .mp-leer {
+        padding: 0;
+    }
+
 }

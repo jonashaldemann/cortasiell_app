@@ -56,10 +56,14 @@ function datumZuId(datum) {
     return `${datum.getFullYear()}-${pad(datum.getMonth() + 1)}-${pad(datum.getDate())}`;
 }
 
+const MONATE_KURZ = [
+    "Jan.", "Feb.", "März", "April", "Mai", "Juni",
+    "Juli", "Aug.", "Sept.", "Okt.", "Nov.", "Dez."
+];
+
 function formatDatumKurz(id) {
-    const [, monat, tag] = id.split("-").map(Number);
     const datum = new Date(id);
-    return `${WOCHENTAGE[(datum.getUTCDay() + 6) % 7]} ${pad(tag)}.${pad(monat)}.`;
+    return `${WOCHENTAGE[(datum.getUTCDay() + 6) % 7]} ${datum.getUTCDate()}. ${MONATE_KURZ[datum.getUTCMonth()]}`;
 }
 
 function init() {
@@ -135,54 +139,61 @@ function render() {
     const tageIds = [...anwesende.keys()].sort();
 
     if (tageIds.length === 0) {
-        box.innerHTML = `<p class="hinweis-text">Keine Tage mit eingetragenen Personen in den nächsten vier Wochen.</p>`;
+        box.innerHTML = `<p class="mp-leer">Keine Tage mit eingetragenen Personen in den nächsten vier Wochen.</p>`;
         return;
     }
 
-    box.innerHTML = tageIds.map(id => renderSpalte(id)).join("");
+    // Am Browser eine Tabelle, auf dem Handy eine Karte pro Tag - beides
+    // aus derselben Auszeichnung, nur anders gesetzt (siehe style.css).
+    box.innerHTML = `
+        <div class="mp-kopf">
+            <span>Tag</span>
+            <span>Küchenchef</span>
+            <span>Zmorge</span>
+            <span>Zmittag</span>
+            <span>Znacht</span>
+        </div>
+        ${tageIds.map(id => renderTag(id)).join("")}
+    `;
 
 }
 
-function renderSpalte(tagId) {
+function renderTag(tagId) {
 
     const personen = anwesende.get(tagId) || [];
     const eintrag = menuplanDaten[tagId] || {};
     const chef = eintrag.kuechenchef || "";
 
+    // Wie bisher: jede anwesende Person ist antippbar, die gewählte ist
+    // gefüllt. Nochmals antippen hebt die Wahl auf.
     const chips = personen.map(name => `
         <button
-            class="anwesend-chip ${name === chef ? "chef" : ""}"
+            class="chip ${name === chef ? "aktiv" : ""}"
             data-name="${escapeHtml(name)}"
             onclick="window.kuechenchefSetzen('${tagId}', this.dataset.name)"
-        >${chef === name ? "👨‍🍳 " : ""}${escapeHtml(name)}</button>
+        >${escapeHtml(name)}</button>
     `).join("");
 
-    return `
-        <div class="tag-spalte">
-            <div class="tag-datum">${formatDatumKurz(tagId)}</div>
-            <div class="anwesende-chips">${chips}</div>
+    const feld = (schluessel, beschriftung) => `
+        <label class="mp-feld">
+            <span class="rubrik">${beschriftung}</span>
+            <textarea rows="2" placeholder="–"
+                onfocus="window.feldFokus(true)"
+                onblur="window.feldFokus(false); window.menuFeldSpeichern('${tagId}', '${schluessel}', this.value)"
+            >${escapeHtml(eintrag[schluessel])}</textarea>
+        </label>
+    `;
 
-            <label class="mahlzeit-label">
-                Zmorge
-                <textarea rows="2"
-                    onfocus="window.feldFokus(true)"
-                    onblur="window.feldFokus(false); window.menuFeldSpeichern('${tagId}', 'zmorge', this.value)"
-                >${escapeHtml(eintrag.zmorge)}</textarea>
-            </label>
-            <label class="mahlzeit-label">
-                Zmittag
-                <textarea rows="2"
-                    onfocus="window.feldFokus(true)"
-                    onblur="window.feldFokus(false); window.menuFeldSpeichern('${tagId}', 'zmittag', this.value)"
-                >${escapeHtml(eintrag.zmittag)}</textarea>
-            </label>
-            <label class="mahlzeit-label">
-                Znacht
-                <textarea rows="2"
-                    onfocus="window.feldFokus(true)"
-                    onblur="window.feldFokus(false); window.menuFeldSpeichern('${tagId}', 'znacht', this.value)"
-                >${escapeHtml(eintrag.znacht)}</textarea>
-            </label>
+    return `
+        <div class="mp-zeile karte-zeile">
+            <div class="mp-tag">
+                <span class="mp-datum">${formatDatumKurz(tagId)}</span>
+                ${personen.length ? `<span class="mp-anwesende">${escapeHtml(personen.join(", "))}</span>` : ""}
+            </div>
+            <div class="mp-chef">${chips || `<span class="etikett">niemand da</span>`}</div>
+            ${feld("zmorge", "Zmorge")}
+            ${feld("zmittag", "Zmittag")}
+            ${feld("znacht", "Znacht")}
         </div>
     `;
 

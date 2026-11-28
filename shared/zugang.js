@@ -23,11 +23,13 @@ import {
     zugangSpeichern
 } from "./speicher.js";
 
+// Linien-Icon aus shared/icons.svg. Der Pfad wird aus dem Ort dieses
+// Moduls abgeleitet, damit er von der Startseite und aus jedem
+// Unterordner gleichermassen stimmt.
+const ICONS_URL = new URL("./icons.svg", import.meta.url).href;
+
 const ZAHNRAD_SVG =
-    '<svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor">' +
-    '<path d="M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8Zm0 6a2 2 0 1 1 0-4 2 2 0 0 1 0 4Z"/>' +
-    '<path d="m19.4 13-.2-1 .2-1 1.5-1.2a.5.5 0 0 0 .1-.6l-1.4-2.4a.5.5 0 0 0-.6-.2l-1.8.7a7 7 0 0 0-1.7-1l-.3-1.9a.5.5 0 0 0-.5-.4h-2.8a.5.5 0 0 0-.5.4l-.3 1.9a7 7 0 0 0-1.7 1l-1.8-.7a.5.5 0 0 0-.6.2L3.6 9.2a.5.5 0 0 0 .1.6L5.2 11l-.2 1 .2 1-1.5 1.2a.5.5 0 0 0-.1.6l1.4 2.4c.1.2.4.3.6.2l1.8-.7c.5.4 1.1.8 1.7 1l.3 1.9c0 .2.2.4.5.4h2.8c.3 0 .5-.2.5-.4l.3-1.9a7 7 0 0 0 1.7-1l1.8.7c.2.1.5 0 .6-.2l1.4-2.4a.5.5 0 0 0-.1-.6L19.4 13Z" opacity=".55"/>' +
-    "</svg>";
+    '<svg class="ic"><use href="' + ICONS_URL + '#einstellungen"></use></svg>';
 
 let overlayEl = null;
 
@@ -199,11 +201,12 @@ async function anmelden() {
 
 }
 
-// Zahnrad in die Kopfzeile hängen - die Module haben .kopfzeile (die
-// meisten) oder .kal-kopf (Kalender), die Startseite .topbar.
+// Zahnrad in die Kopfzeile hängen. Jede Seite hat eine .kopfzeile; wo
+// es darin eine .kopf-aktionen-Gruppe gibt, kommt das Zahnrad als
+// letztes hinein, sonst ans Ende der Kopfzeile.
 function zahnradEinbauen() {
 
-    const kopf = document.querySelector(".kopfzeile, .kal-kopf, .topbar");
+    const kopf = document.querySelector(".kopf-aktionen, .kopfzeile, .hero-nav");
 
     if (!kopf || document.getElementById("zugangKnopf")) {
         return;
@@ -223,10 +226,7 @@ function zahnradEinbauen() {
         knopf.classList.add("zugang-noetig");
     }
 
-    // Vor das Haus-Symbol, damit die Startseite ganz rechts bleibt.
-    const heim = kopf.querySelector('a[href="../"], a[href="./"]');
-
-    kopf.insertBefore(knopf, heim || null);
+    kopf.appendChild(knopf);
 
 }
 

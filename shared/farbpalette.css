@@ -1,0 +1,90 @@
+/* ==========================================================================
+   Farbpalette der Cortasiell-App – EINZIGE Stelle für Farben
+   --------------------------------------------------------------------------
+   Um die ganze App umzufärben, nur die beiden Werte unter «Basis» ändern.
+   Alle anderen Töne werden automatisch daraus gemischt.
+
+   Vorschlag für den Einbau: diese Datei als shared/farbpalette.css ins Repo
+   legen und in shared/theme.css ganz oben mit
+       @import url("./farbpalette.css");
+   einbinden (oder den Inhalt an den Anfang von theme.css setzen).
+   Nirgends sonst in der App Farbwerte (#…, rgb()) fest eintragen –
+   immer diese Variablen verwenden.
+   ========================================================================== */
+
+:root {
+
+    /* --- Basis: nur hier ändern ---------------------------------------- */
+
+    --basis-dunkel: #26302b;   /* Tannengrün-Schiefer: Text, Icons, aktive Zustände */
+    --basis-hell:   #f5f2ec;   /* warmes Steinweiss: Seitenhintergrund              */
+
+
+    /* --- Abgeleitete Stufen (nicht von Hand ändern) ---------------------- */
+
+    --dunkel:    var(--basis-dunkel);
+    --hell:      var(--basis-hell);
+
+    --dunkel-70: color-mix(in srgb, var(--dunkel) 70%, var(--hell));   /* Sekundärtext            */
+    --dunkel-45: color-mix(in srgb, var(--dunkel) 45%, var(--hell));   /* Hinweise, Konturen      */
+    --dunkel-12: color-mix(in srgb, var(--dunkel) 12%, var(--hell));   /* Linien, getönte Flächen */
+    --dunkel-6:  color-mix(in srgb, var(--dunkel)  6%, var(--hell));   /* sehr leichte Flächen    */
+    --weiss:     color-mix(in srgb, var(--hell) 40%, white);           /* Karten, Kacheln         */
+
+
+    /* --- Bedeutungen (Komponenten verwenden nur diese Namen) ------------- */
+
+    --bg:          var(--hell);        /* Seite                       */
+    --surface:     var(--weiss);       /* Karten, Listen, Sheets      */
+    --surface-2:   var(--dunkel-6);    /* Hover, leichte Hinterlegung */
+    --border:      var(--dunkel-12);   /* Linien, Rahmen              */
+    --text:        var(--dunkel);
+    --text-muted:  var(--dunkel-70);
+    --text-leise:  var(--dunkel-45);
+
+    --primaer:      var(--dunkel);     /* gefüllte Knöpfe, aktive Chips */
+    --primaer-text: var(--hell);
+
+    /* Kalender-Balken (unterscheiden sich durch die Füllung, nicht die Farbe) */
+    --balken-gefuellt:       var(--dunkel);      /* Aufenthalte / Personen  */
+    --balken-gefuellt-text:  var(--hell);
+    --balken-getoent:        var(--dunkel-12);   /* Arbeiten / Ereignisse   */
+    --balken-getoent-text:   var(--dunkel);
+    --balken-kontur:         var(--dunkel-45);   /* Projekte (Rahmenfarbe)  */
+
+    /* Bild-Overlays (Text auf dem Startbild) */
+    --auf-bild:         #ffffff;
+    --bild-verlauf:     rgba(0, 0, 0, 0.40);
+
+    /* Abdunkelung hinter Sheets/Dialogen */
+    --overlay:          color-mix(in srgb, var(--dunkel) 40%, transparent);
+
+
+    /* --- Altlasten (Übergang) -------------------------------------------
+       Alte Namen, die in Modulen oder in gespeicherten Daten noch vorkommen
+       (z. B. Projekt-Status in «konfiguration»: --anthrazit-dunkel,
+       --rot-dunkel, --oliv-dunkel, --gold-dunkel). Hier auf die neuen
+       Stufen abbilden statt die Daten zu ändern. Zuordnung vorläufig –
+       mit Jonas abstimmen. Sobald nichts mehr darauf verweist: löschen. */
+
+    --akzent-haupt:      var(--dunkel);
+    --akzent-kalender:   var(--dunkel);
+    --akzent-inventar:   var(--dunkel);
+    --akzent-einkauf:    var(--dunkel);
+    --akzent-menueplan:  var(--dunkel);
+    --akzent-notizen:    var(--dunkel);
+    --akzent-adressen:   var(--dunkel);
+    --akzent-reserve:    var(--dunkel);
+    --akzent-ereignis:   var(--balken-getoent);
+
+    --anthrazit-dunkel:  var(--dunkel-45);   /* Entwurf       */
+    --rot-dunkel:        var(--dunkel-70);   /* zu Besprechen */
+    --oliv-dunkel:       var(--dunkel);      /* Beschlossen   */
+    --gold-dunkel:       var(--dunkel-12);   /* Langfristig   */
+    --navy-dunkel:       var(--dunkel-70);   /* kam im Code als Vorgabe
+                                                fuer "Beschlossen" vor   */
+}
+
+/* Hinweis: Manifeste (manifest.json) und <meta name="theme-color"> können keine
+   CSS-Variablen lesen. Dort beim Ändern der Basis die beiden Hex-Werte von Hand
+   nachführen: theme_color = --basis-dunkel, background_color = --basis-hell. */

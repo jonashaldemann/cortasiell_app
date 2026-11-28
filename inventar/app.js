@@ -1,4 +1,25 @@
+import { liste } from "../shared/speicher.js";
+import "../shared/zugang.js"; // Anmeldedialog, hängt das Zahnrad ein
+
 console.log("App gestartet");
+
+// Linien-Icons aus shared/icons.svg (siehe shared/theme.css, .ic).
+const ICONS_URL = new URL("../shared/icons.svg", import.meta.url).href;
+
+function icon(name, klasse = "ic") {
+    return `<svg class="${klasse}"><use href="${ICONS_URL}#${name}"></use></svg>`;
+}
+
+function escapeHtml(text) {
+
+    return String(text ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
+
+}
 
 // Zentrale Apps-Script-URL – nur an dieser einen Stelle eintragen.
 const APPS_SCRIPT_URL =
@@ -18,6 +39,14 @@ const UMFANG_STUFEN = [
     "inkl. Einrichtung"
 ];
 
+// Beschriftung der Umfang-Karten. Die Schlüssel müssen exakt den
+// Strings oben (und damit der Spalte "Inventartyp") entsprechen.
+const UMFANG_TEXTE = {
+    "nur das nötigste": { name: "Nur das Nötigste", text: "Grundvorräte", symbol: "einkauf" },
+    "alle Vorräte": { name: "Alle Vorräte", text: "Küche, Keller, Bad", symbol: "inventar" },
+    "inkl. Einrichtung": { name: "Inkl. Einrichtung", text: "Auch Geschirr, Werkzeug, Wäsche", symbol: "menuplan" }
+};
+
 let alleFragen = [];
 let fragen = [];
 let inventur = [];
@@ -27,9 +56,17 @@ let abgeschlossen = false;
 let synchronisiert = false;
 let umfang = null;
 
+// Einkaufsliste auf der Nextcloud (shared/speicher.js). Wird nur
+// gebraucht, um am Schluss fehlende Produkte direkt auf die Liste zu
+// legen - die Inventur selbst läuft weiter ganz ohne Anmeldung.
+let einkaufsSammlung = null;
+let einkaufsEintraege = [];
+
 init();
 
 async function init() {
+
+    abonniereEinkaufsliste();
 
     await ladeFragenMitCache();
 
@@ -93,26 +130,52 @@ function filtereFragenNachUmfang(liste, gewaehlterUmfang) {
 
 }
 
+// Alles, was die Seite zeigt, landet in diesem einen Bereich.
+function inhalt() {
+    return document.getElementById("inhalt");
+}
+
+function setzeUntertitel(text) {
+    document.getElementById("untertitel").textContent = text;
+}
+
 function zeigeUmfangAuswahl() {
 
-    document.getElementById("fortschritt").innerHTML = "";
-    document.getElementById("ort").innerHTML = "";
+    setzeUntertitel("Was möchtest du prüfen?");
 
-    document.getElementById("frage").innerHTML = `
-        <h2>Was möchtest du prüfen?</h2>
+    inhalt().innerHTML = `
+        <div class="inv-umfaenge">
+            ${UMFANG_STUFEN.map(stufe => {
 
-        <button onclick="waehleUmfang('nur das nötigste')">
-            Nur das Nötigste
-        </button>
+                const beschriftung = UMFANG_TEXTE[stufe];
 
-        <button onclick="waehleUmfang('alle Vorräte')">
-            Alle Vorräte
-        </button>
+                return `
+                    <button type="button" class="karte inv-umfang" data-umfang="${escapeHtml(stufe)}">
+                        ${icon(beschriftung.symbol, "ic ic-gross")}
+                        <span class="inv-umfang-text">
+                            <span class="inv-umfang-name">${escapeHtml(beschriftung.name)}</span>
+                            <span class="inv-umfang-zeile">${escapeHtml(beschriftung.text)}</span>
+                        </span>
+                        ${icon("pfeil-rechts", "ic inv-umfang-pfeil")}
+                    </button>
+                `;
 
-        <button onclick="waehleUmfang('inkl. Einrichtung')">
-            Inkl. Einrichtung
-        </button>
+            }).join("")}
+        </div>
+
+        <a class="karte inv-tabellen-karte" href="https://docs.google.com/spreadsheets/d/1quUTPga4PCQjNZEHI-0A9TblDgEmisRSYCHnADz5QTo/edit?gid=0#gid=0" target="_blank" rel="noopener">
+            ${icon("tabelle", "ic ic-gross")}
+            <span class="inv-umfang-text">
+                <span class="inv-umfang-name">Inventar-Tabelle</span>
+                <span class="inv-umfang-zeile">In Google Sheets öffnen</span>
+            </span>
+            ${icon("extern", "ic inv-umfang-pfeil")}
+        </a>
     `;
+
+    inhalt().querySelectorAll("[data-umfang]").forEach(knopf => {
+        knopf.addEventListener("click", () => waehleUmfang(knopf.dataset.umfang));
+    });
 
 }
 
@@ -216,8 +279,7 @@ function speichereZustand() {
 
 function zeigeFehler(text) {
 
-    document.getElementById("frage").innerHTML =
-        `<h2>⚠️ ${text}</h2>`;
+    inhalt().innerHTML = `<div class="karte inv-karte"><p class="inv-fehler">${escapeHtml(text)}</p></div>`;
 
 }
 
@@ -231,143 +293,202 @@ function zeigeFrage() {
     }
 
     const frage = fragen[aktuelleFrage];
+    const typ = String(frage.erfassungstyp).trim();
 
-    const zurueckButton =
-        aktuelleFrage > 0 ? `
-            <button onclick="zurueck()" class="zurueck-button">
-                ‹ Zurück
+    setzeUntertitel(
+        `${UMFANG_TEXTE[umfang]?.name || umfang} · ${inventur.length} von ${fragen.length} geprüft`
+    );
+
+    const fortschritt = fragen.length
+        ? Math.round((aktuelleFrage / fragen.length) * 100)
+        : 0;
+
+    inhalt().innerHTML = `
+        <div class="karte inv-karte">
+
+            <div class="inv-fortschritt"><span style="width:${fortschritt}%"></span></div>
+
+            <p class="rubrik inv-ort">${escapeHtml(frage.ort)}</p>
+
+            ${typ === "Menge" ? mengenFrageHtml(frage) : jaNeinFrageHtml(frage, typ)}
+
+            <div class="inv-navi">
+                <button type="button" class="text-link" data-aktion="zurueck" ${aktuelleFrage === 0 ? "disabled" : ""}>
+                    ${icon("pfeil-links", "ic ic-klein")} Zurück
+                </button>
+                <span class="inv-zaehler">${aktuelleFrage + 1} / ${fragen.length}</span>
+                <button type="button" class="text-link" data-aktion="vor" ${aktuelleFrage >= fragen.length - 1 ? "disabled" : ""}>
+                    Vor ${icon("pfeil-rechts", "ic ic-klein")}
+                </button>
+            </div>
+
+            <button type="button" class="text-link inv-neuer-eintrag" data-aktion="neu">
+                ${icon("plus", "ic ic-klein")} Neuer Eintrag
             </button>
-        ` : "";
 
-    const vorButton =
-        aktuelleFrage < fragen.length - 1 ? `
-            <button onclick="vor()" class="vor-button">
-                Vor ›
-            </button>
-        ` : "";
-
-    document.getElementById("fortschritt").innerHTML = `
-        ${zurueckButton}
-        <span class="fortschritt-zaehler">
-            ${aktuelleFrage + 1} / ${fragen.length}
-        </span>
-        ${vorButton}
+        </div>
     `;
 
-    document.getElementById("ort").innerHTML =
-        frage.ort;
+    frageVerdrahten();
 
-    const typ =
-        String(frage.erfassungstyp).trim();
+}
 
-    if (typ === "Menge") {
+// Die Frage selbst - der Produktname steht in Medium im Satz.
+function frageTextHtml(frage, typ) {
 
-        // Wurde diese Zeile schon in dieser Sitzung beantwortet (z.B. vor
-        // einem Zurück/Vor), zeigt das Feld den eigenen Wert statt wieder
-        // den ursprünglichen Sheet-Wert - sonst sieht es so aus, als wäre
-        // die Eingabe beim Navigieren verloren gegangen (siehe Feedback).
-        const vorhandeneAntwort =
-            bereitsBeantwortet(frage.zeile);
+    const produkt = `<span class="produkt">${escapeHtml(frage.produkt)}</span>`;
 
-        const anzeigeWert =
-            vorhandeneAntwort ? vorhandeneAntwort.wert : (frage.info || 0);
+    if (typ === "vorhanden") {
+        return `${produkt} vorhanden?`;
+    }
 
-        document.getElementById("frage").innerHTML = `
-            <h2><span class="produkt">${frage.produkt}</span></h2>
+    if (typ === "genügend") {
+        return `Genügend ${produkt} vorhanden?`;
+    }
+
+    if (/^Minimum\s+\d/i.test(typ)) {
+        // Spalte C steht jetzt z.B. "Minimum 1" oder "Minimum 20" statt
+        // einer nackten Zahl, damit im Sheet selbst klar ist, was die
+        // Zahl bedeutet.
+        const minimumWert = typ.replace(/^Minimum\s+/i, "").trim();
+        return `Mindestens ${escapeHtml(minimumWert)} ${escapeHtml(frage.einheit)} ${produkt} vorhanden?`;
+    }
+
+    if (!isNaN(Number(typ))) {
+        // Rückwärtskompatibel: ältere Zeilen, die noch eine nackte Zahl
+        // statt "Minimum N" in Spalte C haben.
+        return `Mindestens ${escapeHtml(typ)} ${escapeHtml(frage.einheit)} ${produkt} vorhanden?`;
+    }
+
+    return produkt;
+
+}
+
+function jaNeinFrageHtml(frage, typ) {
+
+    // "Unverändert" nur anbieten, wenn es überhaupt einen bisherigen
+    // Wert gibt, den man übernehmen könnte - und nur bei den Fragetypen,
+    // die das schon bisher angeboten haben.
+    const zeigeUnveraendert =
+        typ === "genügend" || /^Minimum\s+\d/i.test(typ) || !isNaN(Number(typ));
+
+    const bisherigerWert = String(frage.info || "").trim();
+
+    const unveraendert = (zeigeUnveraendert && bisherigerWert)
+        ? `<button type="button" class="inv-unveraendert" data-aktion="unveraendert">Unverändert (${escapeHtml(bisherigerWert)})</button>`
+        : "";
+
+    return `
+        <h2 class="inv-frage">${frageTextHtml(frage, typ)}</h2>
+
+        <div class="inv-antworten">
+            <div class="inv-ja-nein">
+                <button type="button" class="primaer" data-aktion="ja">
+                    ${icon("haken", "ic ic-klein")} Ja
+                </button>
+                <button type="button" data-aktion="nein">Nein</button>
+            </div>
+            ${unveraendert}
+        </div>
+    `;
+
+}
+
+function mengenFrageHtml(frage) {
+
+    // Wurde diese Zeile schon in dieser Sitzung beantwortet (z.B. vor
+    // einem Zurück/Vor), zeigt das Feld den eigenen Wert statt wieder
+    // den ursprünglichen Sheet-Wert - sonst sieht es so aus, als wäre
+    // die Eingabe beim Navigieren verloren gegangen (siehe Feedback).
+    const vorhandeneAntwort = bereitsBeantwortet(frage.zeile);
+    const anzeigeWert = vorhandeneAntwort ? vorhandeneAntwort.wert : (frage.info || 0);
+
+    return `
+        <h2 class="inv-frage">Wie viele <span class="produkt">${escapeHtml(frage.produkt)}</span>?</h2>
+
+        <div class="inv-antworten">
 
             <div class="mengen-feld">
+                <button type="button" class="rund-knopf inv-schritt" data-schritt="-1" aria-label="Weniger">
+                    ${icon("minus", "ic")}
+                </button>
                 <input
                     type="number"
                     id="anzahlFeld"
-                    value="${anzeigeWert}"
+                    value="${escapeHtml(anzeigeWert)}"
                     min="0"
+                    inputmode="numeric"
                     onfocus="this.select()"
-                    oninput="anzahlLaufendSpeichern(this.value)"
                 >
-                <span class="einheit-suffix">${frage.einheit}</span>
-            </div>
-
-            <button onclick="speichereAnzahl()">
-                Speichern & Weiter
-            </button>
-
-            <button onclick="zeigeNeuerEintragFormular()" class="neuer-eintrag-button">
-                + Neuer Eintrag
-            </button>
-        `;
-
-    } else {
-
-        const produktSpan =
-            `<span class="produkt">${frage.produkt}</span>`;
-
-        let frageText = produktSpan;
-
-        let zeigeUnveraendert = false;
-
-        if (typ === "vorhanden") {
-
-            frageText =
-                `${produktSpan} vorhanden?`;
-
-        } else if (typ === "genügend") {
-
-            frageText =
-                `Genügend ${produktSpan} vorhanden?`;
-
-            zeigeUnveraendert = true;
-
-        } else if (/^Minimum\s+\d/i.test(typ)) {
-
-            // Spalte C steht jetzt z.B. "Minimum 1" oder "Minimum 20" statt
-            // einer nackten Zahl, damit im Sheet selbst klar ist, was die
-            // Zahl bedeutet.
-            const minimumWert =
-                typ.replace(/^Minimum\s+/i, "").trim();
-
-            frageText =
-                `Mindestens ${minimumWert} ${frage.einheit} ${produktSpan} vorhanden?`;
-
-            zeigeUnveraendert = true;
-
-        } else if (!isNaN(Number(typ))) {
-
-            // Rückwärtskompatibel: ältere Zeilen, die noch eine nackte Zahl
-            // statt "Minimum N" in Spalte C haben.
-            frageText =
-                `Mindestens ${typ} ${frage.einheit} ${produktSpan} vorhanden?`;
-
-            zeigeUnveraendert = true;
-
-        }
-
-        // "Unverändert" nur anbieten, wenn es überhaupt einen
-        // bisherigen Wert gibt, den man übernehmen könnte.
-        const bisherigerWert =
-            String(frage.info || "").trim();
-
-        const unveraendertButton =
-            (zeigeUnveraendert && bisherigerWert) ? `
-                <button onclick="antwortUnveraendert()">
-                    Unverändert (${bisherigerWert})
+                <button type="button" class="rund-knopf inv-schritt" data-schritt="1" aria-label="Mehr">
+                    ${icon("plus", "ic")}
                 </button>
-            ` : "";
-
-        document.getElementById("frage").innerHTML = `
-            <h2>${frageText}</h2>
-
-            ${unveraendertButton}
-
-            <div class="ja-nein-reihe">
-                <button onclick="antwortJa()">Ja</button>
-                <button onclick="antwortNein()">Nein</button>
             </div>
 
-            <button onclick="zeigeNeuerEintragFormular()" class="neuer-eintrag-button">
-                + Neuer Eintrag
-            </button>
-        `;
+            <p class="inv-einheit">${escapeHtml(frage.einheit)}</p>
+
+            <button type="button" class="primaer inv-weiter" data-aktion="menge">Speichern &amp; weiter</button>
+
+        </div>
+    `;
+
+}
+
+// Die Knöpfe der Fragekarte werden nach jedem Zeichnen neu verbunden -
+// die Karte wird komplett ersetzt.
+function frageVerdrahten() {
+
+    const aktionen = {
+        zurueck,
+        vor,
+        neu: zeigeNeuerEintragFormular,
+        ja: antwortJa,
+        nein: antwortNein,
+        unveraendert: antwortUnveraendert,
+        menge: speichereAnzahl
+    };
+
+    inhalt().querySelectorAll("[data-aktion]").forEach(knopf => {
+        knopf.addEventListener("click", () => aktionen[knopf.dataset.aktion]?.());
+    });
+
+    const feld = document.getElementById("anzahlFeld");
+
+    if (feld) {
+
+        // Läuft bei jedem Tastendruck mit (statt den Wert nur beim Klick
+        // auf "Speichern & weiter" auszulesen) - deckt zwei Probleme ab,
+        // die sich in der Praxis als "Eingabe nach Zurück/Vor weg"
+        // gezeigt haben (siehe Feedback): 1) "Zurück"/"Vor" lasen den
+        // Feldwert bisher nie aus, 2) auf Android kann der Klick auf
+        // einen Button das letzte Zeichen aus dem Eingabefeld überholen.
+        feld.addEventListener("input", () => anzahlLaufendSpeichern(feld.value));
+
+        feld.addEventListener("keydown", e => {
+            if (e.key === "Enter") {
+                e.preventDefault();
+                speichereAnzahl();
+            }
+        });
+
+        inhalt().querySelectorAll("[data-schritt]").forEach(knopf => {
+            knopf.addEventListener("click", () => mengeAendern(Number(knopf.dataset.schritt)));
+        });
+
     }
+
+}
+
+function mengeAendern(schritt) {
+
+    const feld = document.getElementById("anzahlFeld");
+
+    if (!feld) {
+        return;
+    }
+
+    feld.value = Math.max(0, (Number(feld.value) || 0) + schritt);
+    anzahlLaufendSpeichern(feld.value);
 
 }
 
@@ -460,21 +581,29 @@ function antwortNein() {
 
 function zeigeNeuerEintragFormular() {
 
-    document.getElementById("frage").innerHTML = `
-        <h2>Neuer Eintrag</h2>
+    inhalt().innerHTML = `
+        <div class="karte inv-karte">
 
-        <input type="text" id="neuOrt" placeholder="Ort">
-        <input type="text" id="neuProdukt" placeholder="Produkt">
-        <input type="text" id="neuMenge" placeholder="Menge (z.B. 5 kg)">
+            <h2 class="inv-frage">Neuer Eintrag</h2>
 
-        <button onclick="speichereNeuerEintrag()">
-            Speichern
-        </button>
+            <div class="inv-formular">
+                <input type="text" id="neuOrt" placeholder="Ort">
+                <input type="text" id="neuProdukt" placeholder="Produkt">
+                <input type="text" id="neuMenge" placeholder="Menge (z.B. 5 kg)">
+            </div>
 
-        <button onclick="zeigeFrage()" class="abbrechen-button">
-            Abbrechen
-        </button>
+            <div class="inv-formular-aktionen">
+                <button type="button" data-aktion="abbrechen">Abbrechen</button>
+                <button type="button" class="primaer" data-aktion="speichern">Speichern</button>
+            </div>
+
+        </div>
     `;
+
+    inhalt().querySelector("[data-aktion='abbrechen']").addEventListener("click", zeigeFrage);
+    inhalt().querySelector("[data-aktion='speichern']").addEventListener("click", speichereNeuerEintrag);
+
+    document.getElementById("neuProdukt").focus();
 
 }
 
@@ -566,17 +695,152 @@ function naechsteFrage() {
 
 }
 
+// Deckt sich bewusst NICHT mit istVorhanden() in inventar/apps_script.js
+// (das fragt "ist es vorhanden?") - hier geht es um "fehlt es?", und
+// zwar nach denselben Regeln wie in der Einkaufsliste
+// (einkaufsliste.js, istAlsFehlendMarkiert).
+function antwortBedeutetFehlend(erfassungstyp, wert) {
+
+    const typ = String(erfassungstyp || "").trim();
+    const antwort = String(wert ?? "").trim().toLowerCase();
+
+    if (typ === "Menge") {
+        return !(Number(wert) > 0);
+    }
+
+    if (typ === "genügend" || /^Minimum\s+\d/i.test(typ)) {
+        return antwort === "nein";
+    }
+
+    return false;
+
+}
+
+// Die in dieser Inventur als fehlend beantworteten Produkte.
+function fehlendeProdukte() {
+
+    return inventur
+        .map(antwort => {
+            const frage = fragen.find(f => f.zeile === antwort.zeile);
+            return frage ? { frage, wert: antwort.wert } : null;
+        })
+        .filter(Boolean)
+        .filter(e => antwortBedeutetFehlend(e.frage.erfassungstyp, e.wert))
+        .map(e => e.frage);
+
+}
+
+// Steht dieses Produkt schon auf der Einkaufsliste? Geprüft wird über
+// die Sheet-Zeile - genau das Feld, mit dem auch "Fehlendes holen" in
+// der Einkaufsliste Doppeleinträge vermeidet.
+function schonAufDerListe(zeile) {
+    return einkaufsEintraege.some(e => e.inventarZeile === zeile);
+}
+
 function zeigeAbschluss() {
 
-    document.getElementById("frage").innerHTML = `
-        <h2>Inventur abgeschlossen ✅</h2>
+    const fehlend = fehlendeProdukte();
 
-        <pre>
-${JSON.stringify(inventur, null, 2)}
-        </pre>
+    setzeUntertitel(
+        `${UMFANG_TEXTE[umfang]?.name || umfang || "Inventur"} · ` +
+        new Date().toLocaleDateString("de-CH", { day: "numeric", month: "long", year: "numeric" })
+    );
 
-        <p>Zum Synchronisieren die Leiste unten verwenden.</p>
+    inhalt().innerHTML = `
+        <div class="inv-abschluss">
+
+            <div class="inv-kennzahlen">
+                <div class="karte inv-kennzahl">
+                    <span class="inv-zahl">${inventur.length}</span>
+                    <span class="inv-kennzahl-text">geprüft</span>
+                </div>
+                <div class="karte inv-kennzahl">
+                    <span class="inv-zahl">${fehlend.length}</span>
+                    <span class="inv-kennzahl-text">fehlen</span>
+                </div>
+            </div>
+
+            ${fehlend.length ? `
+                <h2 class="rubrik inv-fehlt-titel">Fehlt</h2>
+                <div class="karte inv-fehlt">
+                    ${fehlend.map(f => `
+                        <div class="inv-fehlt-zeile karte-zeile">
+                            <span class="inv-fehlt-produkt">${escapeHtml(f.produkt)}</span>
+                            <span class="inv-fehlt-ort">${escapeHtml(f.ort)}</span>
+                            <button type="button" class="inv-auf-liste"
+                                    data-zeile="${escapeHtml(f.zeile)}"
+                                    data-produkt="${escapeHtml(f.produkt)}"
+                                    ${schonAufDerListe(f.zeile) ? "disabled" : ""}
+                                    title="Auf die Einkaufsliste setzen">
+                                ${schonAufDerListe(f.zeile) ? icon("haken", "ic ic-klein") : icon("plus", "ic ic-klein")}
+                            </button>
+                        </div>
+                    `).join("")}
+                </div>
+            ` : `<p class="hinweis-text inv-nichts-fehlt">Es fehlt nichts – alles ist da.</p>`}
+
+            <button type="button" class="primaer inv-sync-gross" data-aktion="sync">
+                ${icon("synchronisieren", "ic")}
+                Synchronisieren
+            </button>
+
+        </div>
     `;
+
+    inhalt().querySelector("[data-aktion='sync']").addEventListener("click", () => synchronisieren());
+
+    inhalt().querySelectorAll("[data-zeile]").forEach(knopf => {
+        knopf.addEventListener("click", () => aufEinkaufsliste(knopf));
+    });
+
+}
+
+// Ein fehlendes Produkt direkt auf die Einkaufsliste legen.
+function aufEinkaufsliste(knopf) {
+
+    if (!einkaufsSammlung) {
+        alert("Die Einkaufsliste ist nicht erreichbar.");
+        return;
+    }
+
+    const zeile = Number(knopf.dataset.zeile);
+
+    const maxReihenfolge = einkaufsEintraege.reduce(
+        (max, e) => Math.max(max, e.reihenfolge ?? 0),
+        -1
+    );
+
+    einkaufsSammlung.setzen({
+        text: knopf.dataset.produkt,
+        erledigt: false,
+        reihenfolge: maxReihenfolge + 1,
+        inventarZeile: zeile
+    });
+
+    knopf.disabled = true;
+    knopf.innerHTML = icon("haken", "ic ic-klein");
+
+}
+
+// Die Einkaufsliste wird nur gelesen, um Doppeleinträge zu erkennen -
+// ohne Anmeldung bleibt sie leer und das Hinzufügen landet im lokalen
+// Zwischenspeicher, bis jemand angemeldet ist.
+function abonniereEinkaufsliste() {
+
+    einkaufsSammlung = liste("einkaufsliste");
+
+    einkaufsSammlung.beiAenderung(eintraege => {
+
+        einkaufsEintraege = eintraege;
+
+        // Steht gerade die Abschlussseite offen, die Haken nachziehen.
+        if (abgeschlossen && document.getElementById("inhalt")?.querySelector(".inv-abschluss")) {
+            zeigeAbschluss();
+        }
+
+    });
+
+    einkaufsSammlung.start();
 
 }
 
@@ -668,7 +932,7 @@ async function synchronisieren() {
             if (abgeschlossen) {
 
                 zeigeSyncStatus(
-                    `Inventur übertragen ✅ (bestätigt, ${zeitpunkt})`
+                    `Inventur übertragen und bestätigt (${zeitpunkt})`
                 );
 
                 synchronisiert = true;
@@ -690,7 +954,7 @@ async function synchronisieren() {
         } else {
 
             zeigeSyncStatus(
-                "⚠️ Gesendet, aber nicht bestätigt – vermutlich " +
+                "Gesendet, aber nicht bestätigt – vermutlich " +
                 "keine oder eine instabile Verbindung. Die Daten " +
                 "bleiben lokal gespeichert und werden beim nächsten " +
                 "Öffnen der App bzw. sobald wieder Netz da ist, " +
@@ -705,7 +969,7 @@ async function synchronisieren() {
         console.error(error);
 
         zeigeSyncStatus(
-            "❌ Verbindung derzeit nicht möglich. Die Daten " +
+            "Verbindung derzeit nicht möglich. Die Daten " +
             "bleiben lokal gespeichert – bitte später erneut " +
             "versuchen, sobald wieder Netz vorhanden ist."
         );
@@ -772,18 +1036,11 @@ function warte(ms) {
 
 function zeigeSyncStatus(text) {
 
-    let statusEl = document.getElementById("syncStatus");
+    const statusEl = document.getElementById("syncStatus");
 
-    if (!statusEl) {
-
-        statusEl = document.createElement("p");
-        statusEl.id = "syncStatus";
-
-        document.getElementById("frage").appendChild(statusEl);
-
+    if (statusEl) {
+        statusEl.innerHTML = icon("offline-gespeichert", "ic ic-klein") + " " + text;
     }
-
-    statusEl.innerHTML = text;
 
 }
 
@@ -794,3 +1051,10 @@ function hilfeOeffnen() {
 function hilfeSchliessen() {
     document.getElementById("hilfeOverlay").classList.add("hidden");
 }
+
+// Von den onclick-Handlern im HTML aus erreichbar (bei ES-Modulen sind
+// Top-Level-Funktionen sonst nicht global sichtbar).
+window.hilfeOeffnen = hilfeOeffnen;
+window.hilfeSchliessen = hilfeSchliessen;
+window.geheZumStart = geheZumStart;
+window.synchronisieren = synchronisieren;

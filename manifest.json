@@ -3,8 +3,8 @@
   "short_name": "Cortasiell",
   "start_url": "./",
   "display": "standalone",
-  "background_color": "#ffffff",
-  "theme_color": "#12354e",
+  "background_color": "#f5f2ec",
+  "theme_color": "#26302b",
   "icons": [
     {
       "src": "shared/icons/icon-192.png",

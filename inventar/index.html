@@ -1,9 +1,9 @@
 <!DOCTYPE html>
-<html>
+<html lang="de">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+
     <title>Inventar Cortasiell</title>
 
     <link rel="stylesheet" href="../shared/theme.css">
@@ -12,57 +12,100 @@
 
     <link rel="icon" href="icons/icon-192.png">
     <link rel="apple-touch-icon" href="icons/icon-192.png">
-    <meta name="theme-color" content="#819238">
+    <meta name="theme-color" content="#26302b">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-title" content="Cortasiell">
 </head>
 
 <body>
 
-    <div class="container">
+    <header class="kopfzeile">
 
-        <div class="kopfzeile">
-            <h1>Inventur Cortasiell</h1>
-            <button class="icon-btn" onclick="hilfeOeffnen()" aria-label="Hilfe" title="Hilfe">?</button>
-            <a href="../" class="icon-btn" aria-label="Startseite" title="Startseite">
-                <svg viewBox="0 0 24 24" width="22" height="22"><path d="M12 3l9 8h-3v9h-5v-6H11v6H6v-9H3z" fill="currentColor"/></svg>
-            </a>
+        <a class="wortmarke" href="../">
+            <svg class="ic"><use href="../shared/icons.svg#pfeil-links"></use></svg>
+            <span>Cortasiell</span>
+        </a>
+
+        <nav class="modulnav">
+            <a href="../kalender/">Kalender</a>
+            <a href="../projekte/">Projekte</a>
+            <a href="../einkaufsliste/">Einkauf</a>
+            <a href="../menuplan/">Menüplan</a>
+            <a href="../notizen/">Notizen</a>
+            <a href="../adressen/">Adressen</a>
+            <a href="./" class="aktiv">Inventar</a>
+        </nav>
+
+        <div class="kopf-aktionen">
+            <button type="button" class="icon-btn nur-handy" onclick="window.hilfeOeffnen()" aria-label="Hilfe" title="Hilfe">
+                <svg class="ic"><use href="../shared/icons.svg#hilfe"></use></svg>
+            </button>
         </div>
 
-        <div id="fortschritt"></div>
+    </header>
 
-        <div id="ort"></div>
+    <main class="seite inv-seite">
 
-        <div id="frage"></div>
+        <div class="seiten-kopf">
 
-        <div id="resultat"></div>
+            <div class="titelblock">
+                <h1 class="seiten-titel">Inventur</h1>
+                <p class="seiten-untertitel" id="untertitel"></p>
+            </div>
 
-    </div>
+            <div class="kopf-knoepfe nur-browser">
+                <button type="button" onclick="window.hilfeOeffnen()">
+                    <svg class="ic"><use href="../shared/icons.svg#hilfe"></use></svg>
+                    Hilfe
+                </button>
+                <a class="knopf" href="https://docs.google.com/spreadsheets/d/1quUTPga4PCQjNZEHI-0A9TblDgEmisRSYCHnADz5QTo/edit?gid=0#gid=0" target="_blank" rel="noopener">
+                    <svg class="ic"><use href="../shared/icons.svg#tabelle"></use></svg>
+                    Inventar-Tabelle
+                    <svg class="ic ic-klein"><use href="../shared/icons.svg#extern"></use></svg>
+                </a>
+            </div>
 
+        </div>
+
+        <div id="inhalt"></div>
+
+    </main>
+
+    <!-- Synchronisierungsleiste, fix am unteren Rand -->
     <div id="sync-leiste">
+        <span id="syncStatus" class="sync-text"></span>
         <div class="sync-buttons">
-            <button onclick="geheZumStart()" class="start-button">⏮ Start</button>
-            <button onclick="synchronisieren()">🔄 Synchronisieren</button>
+            <button type="button" onclick="window.geheZumStart()" title="Umfang neu wählen">
+                <svg class="ic"><use href="../shared/icons.svg#von-vorne"></use></svg>
+                <span class="nur-browser">Von vorne</span>
+            </button>
+            <button type="button" class="primaer" onclick="window.synchronisieren()">
+                <svg class="ic"><use href="../shared/icons.svg#synchronisieren"></use></svg>
+                <span class="nur-browser">Synchronisieren</span>
+            </button>
         </div>
-        <span id="syncStatus"></span>
     </div>
 
     <div id="hilfeOverlay" class="overlay hidden">
         <div class="sheet">
             <div class="sheet-head">
                 <h2>Hilfe</h2>
-                <button class="icon-btn" onclick="hilfeSchliessen()">✕</button>
+                <button type="button" class="icon-btn" onclick="window.hilfeSchliessen()">✕</button>
             </div>
             <p>
                 Umfang wählen, Fragen mit Ja/Nein bzw. Menge beantworten.
                 "Neuer Eintrag" für spontane Ergänzungen. Läuft auch
                 offline bzw. bei instabilem Internet – unten in der
                 Leiste synchronisieren, sobald wieder online.
+                <br><br>
+                Am Schluss steht, was fehlt. Jedes fehlende Produkt lässt
+                sich dort mit <b>+</b> direkt auf die Einkaufsliste legen –
+                dafür muss man in der App angemeldet sein (Zahnrad).
             </p>
         </div>
     </div>
 
-    <script src="app.js"></script>
+    <script type="module" src="app.js"></script>
 
 </body>
 </html>

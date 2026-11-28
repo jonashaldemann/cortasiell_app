@@ -8,7 +8,9 @@ import {
     namenAusText,
     namenEntfernen,
     namenHinzufuegen,
-    namensKandidaten
+    namensKandidaten,
+    normalisieren,
+    tokenisieren
 } from "../shared/namen.js";
 
 // ============================================================
@@ -18,7 +20,11 @@ import {
 // Daten: ereignisse.json auf Nextcloud (siehe shared/speicher.js).
 // Ein Eintrag:
 //   { id, titel, vonDatum, bisDatum, ganztags, vonZeit, bisZeit,
-//     notiz, farbe, updatedAt }
+//     notiz, typ, updatedAt }
+// "typ" ist "aufenthalt" | "arbeit" | "ereignis" und bestimmt, wie der
+// Balken gezeichnet wird. Aeltere Eintraege haben statt dessen noch ein
+// "farbe"-Feld; das bleibt in den Daten stehen und wird beim Anzeigen
+// uebersetzt (siehe ereignisTyp).
 // vonZeit/bisZeit sind "HH:MM" und nur bei ganztags === false gesetzt,
 // mehrtaegige Ereignisse haben vonDatum < bisDatum (beide inklusive).
 // Eintraege mit projektId stammen aus dem Projekte-Modul und werden
@@ -39,17 +45,22 @@ const MONATE = [
     "Juli", "August", "September", "Oktober", "November", "Dezember"
 ];
 
-const FARBEN = [
-    { id: "blau", wert: "var(--taube)" },
-    { id: "rot", wert: "var(--rot)" },
-    { id: "gruen", wert: "var(--oliv)" },
-    { id: "braun", wert: "var(--braun)" },
-    { id: "gold", wert: "var(--gold-dunkel)" },
-    { id: "grau", wert: "var(--grau)" }
+// Es gibt nur noch eine Farbe - die Ereignisse unterscheiden sich durch
+// die Fuellung ihres Balkens.
+const TYPEN = [
+    { id: "aufenthalt", stil: "gefuellt" },  // dunkel gefuellt, heller Text
+    { id: "arbeit", stil: "getoent" },       // leicht getoent, dunkler Text
+    { id: "ereignis", stil: "kontur" }       // weiss mit Rahmen
 ];
 
-const STANDARD_FARBE = "blau";
-const PERSONEN_FARBE = "rot"; // Vorgabe, wenn im Titel Namen erkannt wurden
+const TYP_IDS = TYPEN.map(typ => typ.id);
+const STANDARD_TYP = "arbeit";
+const PERSONEN_TYP = "aufenthalt"; // Vorgabe, wenn im Titel Namen erkannt wurden
+
+// Aeltere Eintraege haben statt "typ" noch eine Farbe. "rot" war die
+// Vorgabe fuer Ereignisse mit erkannten Personen - daraus wird ein
+// Aufenthalt; alles uebrige war Taubenblau und wird zur Arbeit.
+const ALTE_FARBE_ZU_TYP = { rot: PERSONEN_TYP };
 const RASTER_MINUTEN = 15;    // Einrasten beim Ziehen und beim Neuanlegen
 
 // Fenster, in dem "personen" automatisch nachgeführt wird. Bewusst enger
@@ -74,7 +85,7 @@ let ausgewaehltesEreignis = null;
 
 let ereignisSammlung = null;
 
-let buehneEl, periodeEl, segmentEl, statusEl;
+let buehneEl, periodeEl, segmentEl, statusEl, miniEl, demnaechstEl;
 
 // ============================================================
 // Datum- und Zeit-Helfer
@@ -145,16 +156,6 @@ function zeitAusMinuten(minuten) {
     return `${pad(Math.floor(m / 60) % 24)}:${pad(m % 60)}`;
 }
 
-function zeitKurz(minuten) {
-
-    const m = Math.round(minuten);
-    const stunde = Math.floor(m / 60) % 24;
-    const rest = m % 60;
-
-    return rest === 0 ? `${stunde}` : `${stunde}:${pad(rest)}`;
-
-}
-
 function escapeHtml(text) {
 
     return String(text ?? "")
@@ -180,6 +181,8 @@ function init() {
     periodeEl = document.getElementById("kalPeriode");
     segmentEl = document.getElementById("kalSegment");
     statusEl = document.getElementById("kalStatus");
+    miniEl = document.getElementById("kalMini");
+    demnaechstEl = document.getElementById("kalDemnaechst");
 
     ansicht = localStorage.getItem("kalenderAnsicht") || (istHandy() ? "tag" : "woche");
 
@@ -191,8 +194,11 @@ function init() {
     document.getElementById("kalVor").addEventListener("click", () => blaettern(1));
     document.getElementById("kalHeute").addEventListener("click", heuteAnzeigen);
     document.getElementById("kalNeu").addEventListener("click", () => neuesEreignis());
+    document.getElementById("kalNeuHandy").addEventListener("click", () => neuesEreignis());
     document.getElementById("kalHilfe").addEventListener("click", hilfeOeffnen);
     document.getElementById("kalHilfeZu").addEventListener("click", hilfeSchliessen);
+
+    seitenleisteVerdrahten();
 
     segmentEl.addEventListener("click", e => {
 
@@ -270,14 +276,11 @@ function fehlerMelden(text, fehler) {
     if (!box) {
         box = document.createElement("div");
         box.id = "kalFehlerbanner";
-        box.style.cssText =
-            "position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:50;" +
-            "background:var(--rot);color:#fff;padding:10px 16px;border-radius:10px;" +
-            "font-size:0.85rem;max-width:90vw;box-shadow:0 6px 20px rgba(0,0,0,.25)";
+        box.className = "kal-fehlerbanner";
         document.body.appendChild(box);
     }
 
-    box.textContent = "⚠️ " + text + ".";
+    box.textContent = text + ".";
     clearTimeout(box.dataset.timer);
     box.dataset.timer = setTimeout(() => box.remove(), 6000);
 
@@ -315,7 +318,8 @@ function normalisiert(roh) {
         ganztags,
         vonMin,
         bisMin: Math.max(bisMinRoh, vonMin + 5),
-        farbe: FARBEN.some(f => f.id === roh.farbe) ? roh.farbe : null
+        typ: TYP_IDS.includes(roh.typ) ? roh.typ : null,
+        altFarbe: typeof roh.farbe === "string" ? roh.farbe : null
     };
 
 }
@@ -351,18 +355,28 @@ function alleEreignisse() {
 
 }
 
-function ereignisFarbe(e) {
+// Die Art eines Ereignisses: ausdrücklich gesetzt, sonst aus der alten
+// Farbe bzw. aus den im Titel erkannten Namen abgeleitet.
+function ereignisTyp(e) {
 
-    if (e.farbe) {
-        return FARBEN.find(f => f.id === e.farbe).wert;
+    if (e.typ) {
+        return e.typ;
     }
 
-    // Ohne ausdrückliche Wahl: Ereignisse mit erkannten Personen bekommen
-    // das Kalender-Rot (wie früher die Personen-Balken), alles andere die
-    // neutrale Ereignisfarbe.
-    const hatNamen = namenAusText(e.titel, erkennungsNamen()).length > 0;
+    if (ALTE_FARBE_ZU_TYP[e.altFarbe]) {
+        return ALTE_FARBE_ZU_TYP[e.altFarbe];
+    }
 
-    return FARBEN.find(f => f.id === (hatNamen ? PERSONEN_FARBE : STANDARD_FARBE)).wert;
+    return namenAusText(e.titel, erkennungsNamen()).length > 0 ? PERSONEN_TYP : STANDARD_TYP;
+
+}
+
+// Klasse für die Darstellung: gefuellt | getoent | kontur.
+function ereignisStil(e) {
+
+    const typ = ereignisTyp(e);
+
+    return (TYPEN.find(t => t.id === typ) || TYPEN[1]).stil;
 
 }
 
@@ -533,18 +547,182 @@ function kopfAktualisieren() {
 
     periodeEl.textContent = periodenTitel();
 
+    seitenleisteAktualisieren();
+
+}
+
+// ============================================================
+// Seitenleiste (nur am Browser): Mini-Monat zum Springen und die
+// nächsten Termine. Beides ändert nichts an den Daten.
+// ============================================================
+
+function seitenleisteVerdrahten() {
+
+    miniEl?.addEventListener("click", e => {
+
+        const pfeil = e.target.closest("[data-mini]");
+
+        if (pfeil) {
+            // Tag auf höchstens 28 begrenzen, damit der Sprung nicht im
+            // nächsten Monat landet (31. März + 1 Monat = 1. Mai).
+            anker = new Date(
+                anker.getFullYear(),
+                anker.getMonth() + Number(pfeil.dataset.mini),
+                Math.min(anker.getDate(), 28)
+            );
+            anker.setHours(0, 0, 0, 0);
+            render();
+            return;
+        }
+
+        const tag = e.target.closest("[data-datum]");
+
+        if (tag) {
+            zuDatumSpringen(tag.dataset.datum);
+        }
+
+    });
+
+    demnaechstEl?.addEventListener("click", e => {
+
+        const zeile = e.target.closest("[data-datum]");
+
+        if (zeile) {
+            zuDatumSpringen(zeile.dataset.datum);
+        }
+
+    });
+
+}
+
+function zuDatumSpringen(id) {
+
+    anker = idZuDatum(id);
+    gewaehlterTag = id;
+    render();
+
+}
+
+// Der Zeitraum, den die Hauptansicht gerade zeigt - im Mini-Monat
+// leicht hinterlegt.
+function sichtbarerBereich() {
+
+    if (ansicht === "tag") {
+        const id = datumZuId(anker);
+        return [id, id];
+    }
+
+    if (ansicht === "woche") {
+        const montag = montagDerWoche(anker);
+        return [datumZuId(montag), datumZuId(tagePlus(montag, 6))];
+    }
+
+    return [
+        datumZuId(new Date(anker.getFullYear(), anker.getMonth(), 1)),
+        datumZuId(new Date(anker.getFullYear(), anker.getMonth() + 1, 0))
+    ];
+
+}
+
+function seitenleisteAktualisieren() {
+
+    if (!miniEl || !demnaechstEl) {
+        return;
+    }
+
+    renderMiniMonat();
+    renderDemnaechst();
+
+}
+
+function renderMiniMonat() {
+
+    const jahr = anker.getFullYear();
+    const monat = anker.getMonth();
+    const start = montagDerWoche(new Date(jahr, monat, 1));
+    const [sichtVon, sichtBis] = sichtbarerBereich();
+
+    const pfeil = (richtung, symbol, beschriftung) => `
+        <button type="button" class="icon-btn" data-mini="${richtung}" aria-label="${beschriftung}">
+            <svg class="ic ic-klein"><use href="../shared/icons.svg#${symbol}"></use></svg>
+        </button>
+    `;
+
+    const zellen = Array.from({ length: 42 }, (_, i) => {
+
+        const d = tagePlus(start, i);
+        const id = datumZuId(d);
+
+        const klassen = [
+            "kal-mini-tag",
+            d.getMonth() !== monat ? "ausserhalb" : "",
+            istHeute(id) ? "heute" : "",
+            id >= sichtVon && id <= sichtBis ? "sichtbar" : ""
+        ].filter(Boolean).join(" ");
+
+        return `<button type="button" class="${klassen}" data-datum="${id}">${d.getDate()}</button>`;
+
+    }).join("");
+
+    miniEl.innerHTML = `
+        <div class="kal-mini-kopf">
+            <span>${MONATE[monat]} ${jahr}</span>
+            ${pfeil(-1, "pfeil-links", "Monat zurück")}
+            ${pfeil(1, "pfeil-rechts", "Monat vor")}
+        </div>
+        <div class="kal-mini-raster">
+            ${["M", "D", "M", "D", "F", "S", "S"].map(w => `<span class="kal-mini-wt">${w}</span>`).join("")}
+            ${zellen}
+        </div>
+    `;
+
+}
+
+function renderDemnaechst() {
+
+    const abId = datumZuId(heute);
+
+    const eintraege = alleEreignisse()
+        .filter(e => tageZwischen(abId, e.bisId) >= 0)
+        .sort((a, b) =>
+            a.vonId.localeCompare(b.vonId) ||
+            a.vonMin - b.vonMin ||
+            a.titel.localeCompare(b.titel, "de"))
+        .slice(0, 5);
+
+    demnaechstEl.innerHTML = eintraege.length
+        ? eintraege.map(e => {
+
+            const d = idZuDatum(e.vonId);
+
+            return `
+                <button type="button" class="kal-dn-zeile" data-datum="${e.vonId}">
+                    <span class="kal-dn-tag">${WOCHENTAGE_KURZ[(d.getDay() + 6) % 7]} ${d.getDate()}.</span>
+                    <span class="kal-dn-text">
+                        <span class="kal-dn-titel">${escapeHtml(e.titel)}</span>
+                        <span class="kal-dn-zeit">${istBalken(e) ? "ganztägig" : zeitAusMinuten(e.vonMin)}</span>
+                    </span>
+                </button>
+            `;
+
+        }).join("")
+        : `<p class="hinweis-text">Nichts geplant.</p>`;
+
 }
 
 function periodenTitel() {
+
+    // Auf dem Handy bleibt die Jahreszahl weg - sonst passt der grosse
+    // Titel nicht auf eine Zeile.
+    const jahrAn = !istHandy();
 
     if (ansicht === "tag") {
 
         const d = anker;
         const wt = WOCHENTAGE_LANG[(d.getDay() + 6) % 7];
 
-        return istHandy()
-            ? `${wt.slice(0, 2)}, ${d.getDate()}. ${MONATE[d.getMonth()].slice(0, 3)}`
-            : `${wt}, ${d.getDate()}. ${MONATE[d.getMonth()]} ${d.getFullYear()}`;
+        return `${wt}, ${d.getDate()}. ${MONATE[d.getMonth()]}` +
+            (jahrAn ? ` ${d.getFullYear()}` : "");
 
     }
 
@@ -555,15 +733,19 @@ function periodenTitel() {
     const montag = montagDerWoche(anker);
     const sonntag = tagePlus(montag, 6);
 
-    if (montag.getMonth() === sonntag.getMonth()) {
-        return `${MONATE[montag.getMonth()]} ${montag.getFullYear()}`;
+    if (montag.getFullYear() !== sonntag.getFullYear()) {
+        return `${montag.getDate()}. ${MONATE[montag.getMonth()].slice(0, 3)}. ${montag.getFullYear()} – ` +
+            `${sonntag.getDate()}. ${MONATE[sonntag.getMonth()].slice(0, 3)}. ${sonntag.getFullYear()}`;
     }
 
-    const jahr = montag.getFullYear() === sonntag.getFullYear()
-        ? ` ${sonntag.getFullYear()}`
-        : ` ${montag.getFullYear()}/${String(sonntag.getFullYear()).slice(2)}`;
+    const jahr = jahrAn ? ` ${sonntag.getFullYear()}` : "";
 
-    return `${MONATE[montag.getMonth()].slice(0, 3)}. – ${MONATE[sonntag.getMonth()].slice(0, 3)}.${jahr}`;
+    if (montag.getMonth() === sonntag.getMonth()) {
+        return `${montag.getDate()}.–${sonntag.getDate()}. ${MONATE[sonntag.getMonth()]}${jahr}`;
+    }
+
+    return `${montag.getDate()}. ${MONATE[montag.getMonth()].slice(0, 3)}. – ` +
+        `${sonntag.getDate()}. ${MONATE[sonntag.getMonth()]}${jahr}`;
 
 }
 
@@ -606,7 +788,13 @@ function renderZeitraster(tagIds) {
         `</div>` +
         tagIds.map(id => renderTagspalte(liste, id)).join("");
 
-    buehneEl.innerHTML = `
+    // Auf dem Handy bekommt die Tagesansicht die Woche als Leiste
+    // darüber - damit man sieht, wo man ist, und mit einem Tipp wechselt.
+    const leisteHtml = (ansicht === "tag" && istHandy())
+        ? wochenleisteHtml(tagIds[0])
+        : "";
+
+    buehneEl.innerHTML = leisteHtml + `
         <div class="kal-zeit" style="--spalten:${spalten}">
             <div class="kal-zeit-scroll" id="kalZeitScroll">
                 <div class="kal-kopfraster">${kopfHtml}</div>
@@ -615,6 +803,34 @@ function renderZeitraster(tagIds) {
             </div>
         </div>
     `;
+
+}
+
+function wochenleisteHtml(tagId) {
+
+    const montag = montagDerWoche(idZuDatum(tagId));
+
+    const tage = Array.from({ length: 7 }, (_, i) => {
+
+        const d = tagePlus(montag, i);
+        const id = datumZuId(d);
+
+        const klassen = [
+            "kal-wl-tag",
+            id === tagId ? "aktiv" : "",
+            istHeute(id) ? "heute" : ""
+        ].filter(Boolean).join(" ");
+
+        return `
+            <button type="button" class="${klassen}" data-wltag="${id}">
+                <span class="kal-wl-wt">${WOCHENTAGE_KURZ[i]}</span>
+                <span class="kal-wl-zahl">${d.getDate()}</span>
+            </button>
+        `;
+
+    }).join("");
+
+    return `<div class="kal-wochenleiste">${tage}</div>`;
 
 }
 
@@ -644,10 +860,10 @@ function ganztagsBereichHtml(liste, tagIds) {
             `<div class="kal-ganztags-fuell" data-datum="${id}" style="grid-column:${i + 2};grid-row:1 / span ${zeilen}"></div>`
         ).join("") +
         platziert.map(b => `
-            <div class="kal-balken"
+            <div class="kal-balken ${ereignisStil(b.e)}"
                  data-id="${escapeHtml(b.e.id)}"
                  data-modus="tage"
-                 style="--ev-farbe:${ereignisFarbe(b.e)};grid-column:${b.vonIdx + 2} / span ${b.bisIdx - b.vonIdx + 1};grid-row:${b.zeile + 1}"
+                 style="grid-column:${b.vonIdx + 2} / span ${b.bisIdx - b.vonIdx + 1};grid-row:${b.zeile + 1}"
                  title="${escapeHtml(b.e.titel)}">
                 <span class="kal-ev-titel">${escapeHtml(b.e.titel)}</span>
                 ${balkenGriffeHtml(b, vonId)}
@@ -697,13 +913,13 @@ function renderTagspalte(liste, tagId) {
         const dauer = t.bisMin - t.vonMin;
         const breite = 100 / t.spaltenAnzahl;
         const links = breite * t.spalte;
-        const zeitText = `${zeitKurz(t.vonMin)}–${zeitKurz(t.bisMin)}`;
+        const zeitText = `${zeitAusMinuten(t.vonMin)} – ${zeitAusMinuten(t.bisMin)}`;
 
         return `
-            <div class="kal-ereignis ${dauer < 45 ? "kurz" : ""}"
+            <div class="kal-ereignis ${ereignisStil(t)} ${dauer < 45 ? "kurz" : ""}"
                  data-id="${escapeHtml(t.id)}"
                  data-modus="zeit"
-                 style="--ev-farbe:${ereignisFarbe(t)};top:${(t.vonMin / 1440) * 100}%;height:${(dauer / 1440) * 100}%;left:calc(${links}% + 2px);width:calc(${breite}% - 4px)"
+                 style="top:${(t.vonMin / 1440) * 100}%;height:${(dauer / 1440) * 100}%;left:calc(${links}% + 2px);width:calc(${breite}% - 4px)"
                  title="${escapeHtml(zeitText + " " + t.titel)}">
                 <span class="kal-ev-titel">${escapeHtml(t.titel)}</span>
                 <span class="kal-ev-zeit">${zeitText}</span>
@@ -715,7 +931,7 @@ function renderTagspalte(liste, tagId) {
     }).join("");
 
     return `
-        <div class="kal-tagspalte ${istHeute(tagId) ? "heute" : ""}" data-datum="${tagId}" data-spalte="1">
+        <div class="kal-tagspalte ${istHeute(tagId) ? "heute" : ""} ${istWochenende(tagId) ? "wochenende" : ""}" data-datum="${tagId}" data-spalte="1">
             ${jetztHtml}${termineHtml}
         </div>
     `;
@@ -742,7 +958,7 @@ function renderMonat() {
 
             const fremd = idZuDatum(id).getMonth() !== anker.getMonth();
 
-            return `<div class="kal-monat-zelle ${fremd ? "ausserhalb" : ""} ${id === gewaehlterTag ? "gewaehlt" : ""}" data-datum="${id}" data-zelle="1"></div>`;
+            return `<div class="kal-monat-zelle ${fremd ? "ausserhalb" : ""} ${istWochenende(id) ? "wochenende" : ""} ${id === gewaehlterTag ? "gewaehlt" : ""}" data-datum="${id}" data-zelle="1"></div>`;
 
         }).join("");
 
@@ -861,12 +1077,12 @@ function balkenGriffeHtml(b, fensterVonId) {
 
 function monatsEintragHtml(b, wochenStartId) {
 
-    const stil = `--ev-farbe:${ereignisFarbe(b.e)};grid-column:${b.vonIdx + 1} / span ${b.bisIdx - b.vonIdx + 1};grid-row:${b.zeile + 1}`;
+    const stil = `grid-column:${b.vonIdx + 1} / span ${b.bisIdx - b.vonIdx + 1};grid-row:${b.zeile + 1}`;
 
     if (istBalken(b.e)) {
 
         return `
-            <div class="kal-balken" data-id="${escapeHtml(b.e.id)}" data-modus="tage"
+            <div class="kal-balken ${ereignisStil(b.e)}" data-id="${escapeHtml(b.e.id)}" data-modus="tage"
                  style="${stil}" title="${escapeHtml(b.e.titel)}">
                 <span class="kal-ev-titel">${escapeHtml(b.e.titel)}</span>
                 ${balkenGriffeHtml(b, wochenStartId)}
@@ -876,10 +1092,10 @@ function monatsEintragHtml(b, wochenStartId) {
     }
 
     return `
-        <div class="kal-punkt-ereignis" data-id="${escapeHtml(b.e.id)}" data-modus="tage"
+        <div class="kal-punkt-ereignis ${ereignisStil(b.e)}" data-id="${escapeHtml(b.e.id)}" data-modus="tage"
              style="${stil}" title="${escapeHtml(b.e.titel)}">
             <span class="kal-punkt"></span>
-            <span class="kal-ev-zeit">${zeitKurz(b.e.vonMin)}</span>
+            <span class="kal-ev-zeit">${zeitAusMinuten(b.e.vonMin)}</span>
             <span class="kal-ev-titel">${escapeHtml(b.e.titel)}</span>
         </div>
     `;
@@ -893,8 +1109,9 @@ function renderTagesliste(liste) {
 
     const inhalt = eintraege.length
         ? eintraege.map(e => `
-            <div class="kal-listeneintrag" data-id="${escapeHtml(e.id)}" style="--ev-farbe:${ereignisFarbe(e)}">
-                <span class="kal-le-zeit">${istBalken(e) ? "ganztägig" : zeitKurz(e.vonMin)}</span>
+            <div class="kal-listeneintrag" data-id="${escapeHtml(e.id)}">
+                <span class="kal-le-zeit">${istBalken(e) ? "ganztägig" : zeitAusMinuten(e.vonMin)}</span>
+                <span class="kal-muster ${ereignisStil(e)}"></span>
                 <span class="kal-le-titel">${escapeHtml(e.titel)}</span>
             </div>
         `).join("")
@@ -1147,6 +1364,13 @@ function aufKlick(e) {
     }
 
     auswahlSetzen(null);
+
+    const wochenleisteTag = e.target.closest("[data-wltag]");
+
+    if (wochenleisteTag) {
+        zuDatumSpringen(wochenleisteTag.dataset.wltag);
+        return;
+    }
 
     const tagkopf = e.target.closest("[data-tagkopf]");
 
@@ -1669,7 +1893,7 @@ function neuVorschauZeichnen() {
 
     neuZug.vorschau.style.top = (vonMin / 1440) * 100 + "%";
     neuZug.vorschau.style.height = ((bisMin - vonMin) / 1440) * 100 + "%";
-    neuZug.vorschau.textContent = `${zeitKurz(vonMin)}–${zeitKurz(bisMin)}`;
+    neuZug.vorschau.textContent = `${zeitAusMinuten(vonMin)} – ${zeitAusMinuten(bisMin)}`;
 
 }
 
@@ -1777,7 +2001,7 @@ function editorFelder() {
         bisDatum: document.getElementById("ereignisBisDatum"),
         bisZeit: document.getElementById("ereignisBisZeit"),
         fehler: document.getElementById("ereignisFehler"),
-        farben: document.getElementById("ereignisFarben"),
+        typ: document.getElementById("ereignisTyp"),
         personen: document.getElementById("ereignisPersonen"),
         notiz: document.getElementById("ereignisNotiz"),
         loeschen: document.getElementById("ereignisLoeschen")
@@ -1800,7 +2024,13 @@ function editorVerdrahten() {
     });
 
     f.ganztags.addEventListener("change", zeitfelderAktualisieren);
-    f.titel.addEventListener("input", personenBereichAktualisieren);
+
+    f.titel.addEventListener("input", () => {
+        // Ohne eigene Wahl richtet sich die Art nach den Namen im Titel -
+        // beides muss beim Tippen mitlaufen.
+        personenBereichAktualisieren();
+        typreiheAktualisieren();
+    });
 
     f.titel.addEventListener("keydown", e => {
         if (e.key === "Enter") {
@@ -1816,16 +2046,16 @@ function editorVerdrahten() {
         }
     });
 
-    f.farben.addEventListener("click", e => {
+    f.typ.addEventListener("click", e => {
 
-        const knopf = e.target.closest("button[data-farbe]");
+        const knopf = e.target.closest("button[data-typ]");
 
         if (!knopf) {
             return;
         }
 
-        editorZustand.farbe = editorZustand.farbe === knopf.dataset.farbe ? null : knopf.dataset.farbe;
-        farbreiheAktualisieren();
+        editorZustand.typ = knopf.dataset.typ;
+        typreiheAktualisieren();
 
     });
 
@@ -1843,18 +2073,33 @@ function zeitfelderAktualisieren() {
 
 }
 
-function farbreiheAktualisieren() {
+// Die Art, die gerade gilt: entweder ausdrücklich gewählt oder aus dem
+// Titel abgeleitet (Namen erkannt = Aufenthalt).
+function aktuellerTyp() {
 
-    const f = editorFelder();
+    if (editorZustand?.typ) {
+        return editorZustand.typ;
+    }
 
-    f.farben.innerHTML = FARBEN.map(farbe => `
-        <button type="button" data-farbe="${farbe.id}"
-                class="${editorZustand?.farbe === farbe.id ? "aktiv" : ""}"
-                style="--ev-farbe:${farbe.wert}" title="Farbe ${farbe.id}"></button>
-    `).join("");
+    const titel = editorFelder().titel.value;
+
+    return namenAusText(titel, erkennungsNamen()).length > 0 ? PERSONEN_TYP : STANDARD_TYP;
 
 }
 
+function typreiheAktualisieren() {
+
+    const aktiv = aktuellerTyp();
+
+    editorFelder().typ.querySelectorAll("button[data-typ]").forEach(knopf => {
+        knopf.classList.toggle("aktiv", knopf.dataset.typ === aktiv);
+    });
+
+}
+
+// Bekannte Namen als Chips: antippen schreibt den Namen in den Titel
+// oder nimmt ihn wieder heraus. Der Titel bleibt die einzige Quelle -
+// erkannt wird weiterhin genau so wie bisher (shared/namen.js).
 function personenBereichAktualisieren() {
 
     const f = editorFelder();
@@ -1868,30 +2113,119 @@ function personenBereichAktualisieren() {
     const erkannt = namenAusText(titel, namen);
     const kandidaten = namensKandidaten(titel, namen).slice(0, 8);
 
-    const erkanntHtml = erkannt.length
-        ? `<div class="kal-chipreihe">${erkannt.map(n =>
-            `<button type="button" class="kal-chip" data-weg="${escapeHtml(n)}" title="Ist keine Person – aus der Namensliste entfernen">${escapeHtml(n)} ✕</button>`
-        ).join("")}</div>`
-        : `<div class="kal-chipreihe"><span>keine</span></div>`;
+    // Namen, die im Titel stehen, aber (noch) nicht in der Liste sind,
+    // trotzdem zeigen - sonst verschwänden sie aus der Reihe.
+    const alleNamen = [...new Set([...namen, ...erkannt])];
+
+    const chips = alleNamen.map(n => `
+        <button type="button" class="chip ${erkannt.includes(n) ? "aktiv" : ""}"
+                data-name="${escapeHtml(n)}"
+                title="${erkannt.includes(n) ? "Aus dem Titel nehmen" : "In den Titel schreiben"}">${escapeHtml(n)}</button>
+    `).join("");
 
     const neuHtml = kandidaten.length
         ? `<div class="kal-chipreihe">${kandidaten.map(k =>
-            `<button type="button" class="kal-chip kal-chip-neu" data-neu="${escapeHtml(k.name)}" title="Als Person merken">+ ${escapeHtml(k.name)}</button>`
+            `<button type="button" class="chip kal-chip-neu" data-neu="${escapeHtml(k.name)}" title="Als Person merken">+ ${escapeHtml(k.name)}</button>`
         ).join("")}</div>`
         : "";
 
     f.personen.innerHTML = `
-        <div>Erkannte Personen (für Menüplan &amp; Einkaufsliste):</div>
-        ${erkanntHtml}
-        ${neuHtml ? `<div style="margin-top:10px">Neu – ist das eine Person?</div>${neuHtml}` : ""}
+        <div class="kal-personen-kopf">
+            <span class="rubrik">Personen</span>
+            <a class="text-link" href="../menuplan/">Menüplan</a>
+        </div>
+        ${alleNamen.length
+            ? `<div class="kal-chipreihe">${chips}</div>`
+            : `<p class="hinweis-text">Noch keine Namen bekannt – einfach in den Titel schreiben.</p>`}
+        ${neuHtml ? `<p class="hinweis-text">Neu – ist das eine Person?</p>${neuHtml}` : ""}
     `;
+
+}
+
+// --- Namen im Titel an- und abwählen ---
+
+function nameImTitelUmschalten(name) {
+
+    const f = editorFelder();
+    const erkannt = namenAusText(f.titel.value, erkennungsNamen());
+
+    f.titel.value = erkannt.includes(name)
+        ? nameAusTitelEntfernen(f.titel.value, name)
+        : nameAnTitelHaengen(f.titel.value, name);
+
+    personenBereichAktualisieren();
+    typreiheAktualisieren();
+
+}
+
+function nameAnTitelHaengen(titel, name) {
+
+    const vorhanden = String(titel).trim();
+
+    return vorhanden ? `${vorhanden} & ${name}` : name;
+
+}
+
+// Entfernt die Wortfolge des Namens aus dem Titel - auch in der
+// Genitivform ("Annas Zimmer") und unabhängig von Umlauten/Grossschreibung.
+function nameAusTitelEntfernen(titel, name) {
+
+    const teile = tokenisieren(name).map(stueck => stueck.norm);
+
+    if (teile.length === 0) {
+        return titel;
+    }
+
+    const woerter = [...String(titel).matchAll(/\p{L}+/gu)];
+    const norm = woerter.map(w => normalisieren(w[0]));
+
+    for (let i = 0; i + teile.length <= woerter.length; i += 1) {
+
+        const passt = teile.every((teil, k) =>
+            norm[i + k] === teil ||
+            (k === teile.length - 1 && norm[i + k] === teil + "s"));
+
+        if (!passt) {
+            continue;
+        }
+
+        const letztes = woerter[i + teile.length - 1];
+
+        return titelAufraeumen(
+            titel.slice(0, woerter[i].index) +
+            titel.slice(letztes.index + letztes[0].length)
+        );
+
+    }
+
+    return titel;
+
+}
+
+// Nach dem Herausnehmen bleiben "&", "," oder ein "mit" allein stehen.
+function titelAufraeumen(text) {
+
+    return String(text)
+        .replace(/\s+/g, " ")
+        .replace(/\s+(und|mit)\s*(?=[,&+]|$)/i, "")
+        .replace(/\s*([,&+])\s*(?=[,&+])/g, "")
+        .replace(/^\s*[,&+]\s*/, "")
+        .replace(/\s*[,&+]\s*$/, "")
+        .replace(/\s+,/g, ",")
+        .trim();
 
 }
 
 async function aufPersonenKlick(e) {
 
+    const name = e.target.closest("[data-name]");
     const neu = e.target.closest("[data-neu]");
     const weg = e.target.closest("[data-weg]");
+
+    if (name) {
+        nameImTitelUmschalten(name.dataset.name);
+        return;
+    }
 
     try {
 
@@ -1924,7 +2258,7 @@ function neuesEreignis(vorgabe = {}) {
         ganztags,
         vonMin,
         bisMin: vorgabe.bisMin ?? Math.min(1440, vonMin + 60),
-        farbe: null
+        typ: null
     });
 
 }
@@ -1955,7 +2289,7 @@ function editorOeffnen(e) {
 
     const f = editorFelder();
 
-    editorZustand = { id: e.id, farbe: e.farbe };
+    editorZustand = { id: e.id, typ: e.id ? ereignisTyp(e) : null };
 
     f.ueberschrift.textContent = e.id ? "Ereignis" : "Neues Ereignis";
     f.titel.value = e.id ? e.titel : "";
@@ -1969,8 +2303,8 @@ function editorOeffnen(e) {
     f.fehler.classList.add("hidden");
 
     zeitfelderAktualisieren();
-    farbreiheAktualisieren();
     personenBereichAktualisieren();
+    typreiheAktualisieren();
 
     f.overlay.classList.remove("hidden");
 
@@ -2041,7 +2375,7 @@ async function editorSpeichern() {
         vonDatum: vonId,
         bisDatum: bisId,
         notiz: f.notiz.value.trim() || undefined,
-        farbe: editorZustand.farbe || undefined,
+        typ: aktuellerTyp(),
         vonZeit: ganztags ? undefined : vonZeit,
         bisZeit: ganztags ? undefined : bisZeit
     };
@@ -2116,7 +2450,7 @@ function hilfeOeffnen() {
         ? `
             <p class="hinweis-text">Bekannte Namen – antippen zum Entfernen:</p>
             <div class="kal-chipreihe">${gelernteNamen.map(n =>
-                `<button type="button" class="kal-chip" data-weg="${escapeHtml(n)}">${escapeHtml(n)} ✕</button>`
+                `<button type="button" class="chip" data-weg="${escapeHtml(n)}">${escapeHtml(n)} ✕</button>`
             ).join("")}</div>
         `
         : `<p class="hinweis-text">Noch keine Namen gelernt.</p>`;
@@ -2137,6 +2471,7 @@ function overlaysAktualisieren() {
 
     if (editorZustand) {
         personenBereichAktualisieren();
+        typreiheAktualisieren();
     }
 
     if (!document.getElementById("hilfeOverlay").classList.contains("hidden")) {

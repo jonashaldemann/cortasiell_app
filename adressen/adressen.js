@@ -20,6 +20,13 @@ function normalisiereUrl(url) {
 let adressen = []; // [{ id, bezeichnung, name, vorname, ort, tel, mail, webseite }], alphabetisch nach name
 let bearbeiteteAdresseId = null; // null = neue Adresse wird angelegt
 
+// Linien-Icons aus shared/icons.svg (siehe shared/theme.css, .ic).
+const ICONS_URL = new URL("../shared/icons.svg", import.meta.url).href;
+
+function icon(name, klasse = "ic ic-klein") {
+    return `<svg class="${klasse}"><use href="${ICONS_URL}#${name}"></use></svg>`;
+}
+
 function escapeHtml(text) {
 
     return String(text ?? "")
@@ -59,32 +66,57 @@ function renderListe() {
     const papierkorb = adressen.filter(a => a.geloescht);
 
     box.innerHTML = aktive.length === 0
-        ? `<p class="hinweis-text">Noch keine Adressen vorhanden.</p>`
-        : aktive.map(a => renderZeile(a)).join("");
+        ? `<p class="adr-leer">Noch keine Adressen vorhanden.</p>`
+        : mitBuchstaben(aktive);
 
     papierkorbBox.innerHTML = papierkorb.length === 0
         ? ""
         : `
-            <h2 class="papierkorb-kopf">Papierkorb</h2>
-            <div class="adressen-liste">
+            <h2 class="rubrik papierkorb-kopf">Papierkorb</h2>
+            <div class="karte adressen-liste">
                 ${papierkorb.map(a => renderPapierkorbZeile(a)).join("")}
             </div>
         `;
 
 }
 
+// Auf dem Handy gliedern Buchstaben-Zwischentitel die Liste; am Browser
+// blendet das CSS sie aus (dort ordnet die Tabelle selbst).
+function mitBuchstaben(aktive) {
+
+    let letzter = "";
+
+    return aktive.map(a => {
+
+        const buchstabe = (String(a.name || "").trim()[0] || "·").toUpperCase();
+        const titel = buchstabe === letzter
+            ? ""
+            : `<div class="adr-buchstabe">${escapeHtml(buchstabe)}</div>`;
+
+        letzter = buchstabe;
+
+        return titel + renderZeile(a);
+
+    }).join("");
+
+}
+
 function renderZeile(a) {
 
+    const web = a.webseite
+        ? `<a href="${escapeHtml(normalisiereUrl(a.webseite))}" target="_blank" rel="noopener" title="Webseite öffnen" onclick="event.stopPropagation()">${icon("web")}</a>`
+        : "";
+
     return `
-        <div class="adresse-zeile" onclick="window.adresseBearbeiten('${a.id}')">
-            <span class="adresse-bezeichnung">${escapeHtml(a.bezeichnung)}</span>
+        <div class="adresse-zeile karte-zeile" onclick="window.adresseBearbeiten('${a.id}')">
+            <span class="adresse-bezeichnung">${a.bezeichnung ? `<span class="etikett">${escapeHtml(a.bezeichnung)}</span>` : ""}</span>
             <span class="adresse-name">${escapeHtml(a.name)}</span>
             <span class="adresse-vorname">${escapeHtml(a.vorname)}</span>
             <span class="adresse-ort">${escapeHtml(a.ort)}</span>
             ${a.tel ? `<span class="adresse-tel">${escapeHtml(a.tel)}</span>` : "<span></span>"}
             ${a.mail ? `<a class="adresse-mail" href="mailto:${escapeHtml(a.mail)}" onclick="event.stopPropagation()">${escapeHtml(a.mail)}</a>` : "<span></span>"}
-            <span class="adresse-web">${a.webseite ? `<a href="${escapeHtml(normalisiereUrl(a.webseite))}" target="_blank" rel="noopener" title="Webseite öffnen" onclick="event.stopPropagation()">🔗</a>` : ""}</span>
-            <button class="row-action" onclick="event.stopPropagation(); window.adresseLoeschen('${a.id}')" title="Löschen">🗑</button>
+            <span class="adresse-web">${web}</span>
+            <button class="row-action" onclick="event.stopPropagation(); window.adresseLoeschen('${a.id}')" title="Löschen">${icon("papierkorb")}</button>
         </div>
     `;
 
@@ -93,14 +125,14 @@ function renderZeile(a) {
 function renderPapierkorbZeile(a) {
 
     return `
-        <div class="adresse-zeile papierkorb">
+        <div class="adresse-zeile karte-zeile papierkorb">
             <div class="papierkorb-titel">
                 <span class="adresse-name">${escapeHtml([a.name, a.vorname].filter(Boolean).join(" "))}</span>
-                ${a.bezeichnung ? `<span class="adresse-bezeichnung">${escapeHtml(a.bezeichnung)}</span>` : ""}
+                ${a.bezeichnung ? `<span class="etikett">${escapeHtml(a.bezeichnung)}</span>` : ""}
             </div>
             <div class="papierkorb-aktionen">
-                <button class="row-action" onclick="window.adresseWiederherstellen('${a.id}')" title="Wiederherstellen">↺</button>
-                <button class="row-action" onclick="window.adresseEndgueltigLoeschen('${a.id}')" title="Endgültig löschen">🗑</button>
+                <button class="row-action" onclick="window.adresseWiederherstellen('${a.id}')" title="Wiederherstellen">${icon("von-vorne")}</button>
+                <button class="row-action" onclick="window.adresseEndgueltigLoeschen('${a.id}')" title="Endgültig löschen">${icon("papierkorb")}</button>
             </div>
         </div>
     `;

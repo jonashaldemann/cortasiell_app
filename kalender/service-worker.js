@@ -1,6 +1,10 @@
-const CACHE_NAME = "cortasiell-kalender-v14";
+const CACHE_NAME = "cortasiell-kalender-v15";
 
 const FILES_TO_CACHE = [
+    "../shared/farbpalette.css",
+    "../shared/icons.svg",
+    "../shared/fonts/nudica-regular-webfont.woff2",
+    "../shared/fonts/nudica-regular-webfont.woff",
     "./",
     "./index.html",
     "./style.css",

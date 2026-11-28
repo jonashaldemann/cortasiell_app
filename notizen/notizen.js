@@ -6,6 +6,7 @@ const NAME_STICKY_KEY = "cortasiell_notizen_name";
 
 let notizen = []; // [{ id, text, name, erstelltAm, reihenfolge }]
 let bearbeitetesId = null;
+let papierkorbOffen = false;
 
 // Ältere Notizen haben noch kein "reihenfolge"-Feld (kam erst mit dem
 // Verschieben-Feature dazu). Fehlt es, fällt sortieren unten auf die
@@ -13,6 +14,27 @@ let bearbeitetesId = null;
 // alle aktiven Notizen nachgetragen, danach ist jede Notiz normal per
 // Griff verschiebbar.
 let reihenfolgeBackfillLaeuft = false;
+
+// Linien-Icons aus shared/icons.svg (siehe shared/theme.css, .ic).
+const ICONS_URL = new URL("../shared/icons.svg", import.meta.url).href;
+
+function icon(name, klasse = "ic ic-klein") {
+    return `<svg class="${klasse}"><use href="${ICONS_URL}#${name}"></use></svg>`;
+}
+
+function datumKurz(iso) {
+
+    const d = new Date(iso);
+
+    if (Number.isNaN(d.getTime())) {
+        return "";
+    }
+
+    const pad = n => String(n).padStart(2, "0");
+
+    return `${pad(d.getDate())}.${pad(d.getMonth() + 1)}.${d.getFullYear()}`;
+
+}
 
 function escapeHtml(text) {
 
@@ -79,10 +101,30 @@ function render() {
         ? `<p class="hinweis-text">Noch keine Notizen vorhanden.</p>`
         : aktive.map(n => renderNotiz(n)).join("");
 
+    const untertitel = document.getElementById("notizUntertitel");
+
+    if (untertitel) {
+        untertitel.textContent = aktive.length === 1
+            ? "1 Notiz"
+            : `${aktive.length} Notizen`;
+    }
+
+    // Der Papierkorb steckt hinter einem dezenten Link oben rechts.
+    const knopf = document.getElementById("papierkorbKnopf");
+
+    knopf.classList.toggle("hidden", papierkorb.length === 0);
+    document.getElementById("papierkorbText").textContent = `Papierkorb · ${papierkorb.length}`;
+
+    if (papierkorb.length === 0) {
+        papierkorbOffen = false;
+    }
+
+    papierkorbBox.classList.toggle("hidden", !papierkorbOffen || papierkorb.length === 0);
+
     papierkorbBox.innerHTML = papierkorb.length === 0
         ? ""
         : `
-            <h2 class="papierkorb-kopf">Papierkorb</h2>
+            <h2 class="rubrik papierkorb-kopf">Papierkorb</h2>
             <div class="notizen-liste">
                 ${papierkorb.map(n => renderNotiz(n)).join("")}
             </div>
@@ -113,34 +155,48 @@ function renderNotiz(n) {
 
     const inhalt = wirdBearbeitet
         ? `
-            <textarea class="notiz-bearbeiten-feld" rows="4">${escapeHtml(n.text)}</textarea>
-            <button class="notiz-speichern-button" onclick="window.notizTextSpeichern('${n.id}')">Speichern</button>
+            <textarea class="notiz-bearbeiten-feld" rows="5">${escapeHtml(n.text)}</textarea>
+            <button class="primaer notiz-speichern-button" onclick="window.notizTextSpeichern('${n.id}')">Speichern</button>
         `
-        : `<p class="notiz-text" ${istPapierkorb ? "" : `onclick="window.notizBearbeitenOeffnen('${n.id}')"`}>${escapeHtml(n.text)}</p>`;
+        : `<p class="notiz-text" ${istPapierkorb ? "" : `onclick="window.notizBearbeitenOeffnen('${n.id}')"`}>${notizTextHtml(n.text)}</p>`;
 
-    // Während dem Bearbeiten kein ✕ - sonst löscht ein Fehlklick mitten im
-    // Formulieren gleich die ganze Notiz.
+    // Während dem Bearbeiten kein Löschen - sonst entfernt ein Fehlklick
+    // mitten im Formulieren gleich die ganze Notiz.
     const aktionen = istPapierkorb
         ? `
-            <button class="row-action" onclick="window.notizWiederherstellen('${n.id}')" title="Wiederherstellen">↺</button>
-            <button class="row-action" onclick="window.notizEndgueltigLoeschen('${n.id}')" title="Endgültig löschen">🗑</button>
+            <button class="row-action" onclick="window.notizWiederherstellen('${n.id}')" title="Wiederherstellen">${icon("von-vorne")}</button>
+            <button class="row-action" onclick="window.notizEndgueltigLoeschen('${n.id}')" title="Endgültig löschen">${icon("papierkorb")}</button>
         `
-        : (wirdBearbeitet ? "" : `<button class="row-action" onclick="window.notizLoeschen('${n.id}')" title="Löschen">✕</button>`);
+        : (wirdBearbeitet ? "" : `<button class="row-action" onclick="window.notizLoeschen('${n.id}')" title="Löschen">${icon("papierkorb")}</button>`);
 
     const griff = istPapierkorb
-        ? `<div class="notiz-griff unsichtbar"></div>`
-        : `<div class="notiz-griff" title="Zum Verschieben ziehen">⠿</div>`;
+        ? ""
+        : `<div class="notiz-griff" title="Zum Verschieben ziehen">${icon("griff")}</div>`;
+
+    const meta = [n.name, datumKurz(n.erstelltAm)].filter(Boolean).join(" · ");
 
     return `
         <div class="notiz-kachel${istPapierkorb ? " papierkorb" : ""}" data-id="${n.id}">
-            <div class="notiz-kachel-kopf">
-                ${griff}
-                <div class="notiz-kachel-aktionen">${aktionen}</div>
-            </div>
             ${inhalt}
-            ${n.name ? `<div class="notiz-autor">– ${escapeHtml(n.name)}</div>` : ""}
+            <div class="notiz-fuss">
+                <span class="notiz-meta">${escapeHtml(meta)}</span>
+                <div class="notiz-kachel-aktionen">${aktionen}${griff}</div>
+            </div>
         </div>
     `;
+
+}
+
+// Die erste Zeile trägt die Notiz - sie wird als Titel gesetzt, der Rest
+// bleibt Fliesstext.
+function notizTextHtml(text) {
+
+    const zeilen = String(text ?? "").split("\n");
+    const titel = zeilen.shift() ?? "";
+    const rest = zeilen.join("\n");
+
+    return `<span class="notiz-titelzeile">${escapeHtml(titel)}</span>` +
+        (rest.trim() ? `<span class="notiz-rest">${escapeHtml(rest)}</span>` : "");
 
 }
 
@@ -239,6 +295,24 @@ function notizEndgueltigLoeschen(id) {
 
 }
 
+function papierkorbUmschalten() {
+    papierkorbOffen = !papierkorbOffen;
+    render();
+}
+
+// Auf dem Handy liegt die Eingabe hinter dem runden +-Knopf.
+function eingabeUmschalten() {
+
+    const box = document.getElementById("neueNotiz");
+
+    box.classList.toggle("offen");
+
+    if (box.classList.contains("offen")) {
+        document.getElementById("neueNotizText").focus();
+    }
+
+}
+
 function hilfeOeffnen() {
     document.getElementById("hilfeOverlay").classList.remove("hidden");
 }
@@ -256,6 +330,8 @@ window.notizWiederherstellen = notizWiederherstellen;
 window.notizEndgueltigLoeschen = notizEndgueltigLoeschen;
 window.hilfeOeffnen = hilfeOeffnen;
 window.hilfeSchliessen = hilfeSchliessen;
+window.papierkorbUmschalten = papierkorbUmschalten;
+window.eingabeUmschalten = eingabeUmschalten;
 
 init();
 

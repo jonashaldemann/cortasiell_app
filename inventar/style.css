@@ -1,296 +1,451 @@
-body {
-    font-family: var(--font-light);
-    font-size: 20px;
-    background-color: var(--bg);
-    color: var(--text);
+/* ============================================================
+   Inventur. Die Frage steht in einer grossen Karte, darunter die
+   Navigation; die Synchronisierungsleiste klebt am unteren Rand.
+   Seitengerüst, Karten und Knöpfe kommen aus shared/theme.css.
+   ============================================================ */
 
-    margin: 0;
-    padding: 20px;
+.inv-seite {
+    /* Platz für die fixe Leiste unten. */
+    padding-bottom: 120px;
+}
 
+/* Die Fragekarte und alles darunter bleiben lesbar schmal. */
+#inhalt {
+    max-width: 760px;
+}
+
+/* --- Umfang wählen --- */
+
+.inv-umfaenge {
     display: flex;
-    justify-content: center;
+    flex-direction: column;
+    gap: 10px;
 }
 
-.container {
+.inv-umfang,
+.inv-tabellen-karte {
+    display: flex;
+    align-items: center;
+    gap: 16px;
     width: 100%;
-    max-width: 420px;
-
-    background: var(--surface);
-
-    border-radius: 16px;
-    padding: 24px;
-
-    text-align: center;
+    min-height: 0;
+    padding: 18px 20px;
+    text-align: left;
+    text-decoration: none;
+    color: var(--text);
 }
+
+.inv-umfang:hover,
+.inv-tabellen-karte:hover {
+    background: var(--surface-2);
+}
+
+.inv-umfang-text {
+    flex: 1;
+    min-width: 0;
+}
+
+.inv-umfang-name {
+    display: block;
+    font-family: var(--font-medium);
+    font-size: 15.5px;
+}
+
+.inv-umfang-zeile {
+    display: block;
+    font-size: 13.5px;
+    color: var(--text-muted);
+}
+
+.inv-umfang-pfeil {
+    color: var(--text-leise);
+}
+
+/* Am Browser steht der Link zur Tabelle schon neben dem Titel. */
+.inv-tabellen-karte {
+    display: none;
+    margin-top: 28px;
+}
+
+/* --- Fragekarte --- */
+
+.inv-karte {
+    padding: 0 0 20px;
+    overflow: hidden;
+}
+
+.inv-fortschritt {
+    height: 2px;
+    background: var(--border);
+}
+
+.inv-fortschritt span {
+    display: block;
+    height: 100%;
+    background: var(--dunkel);
+    transition: width 0.2s;
+}
+
+.inv-ort {
+    margin: 30px 32px 14px;
+}
+
+.inv-frage {
+    font-family: var(--font-light);
+    font-size: 44px;
+    font-weight: normal;
+    letter-spacing: -0.025em;
+    line-height: 1.08;
+    margin: 0 32px 34px;
+}
+
+.inv-frage .produkt {
+    font-family: var(--font-medium);
+}
+
+.inv-antworten {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    margin: 0 32px;
+}
+
+.inv-ja-nein {
+    display: flex;
+    gap: 10px;
+}
+
+.inv-ja-nein button {
+    flex: 1;
+    min-height: 56px;
+    font-size: 15.5px;
+}
+
+.inv-unveraendert {
+    width: 100%;
+    min-height: 52px;
+}
+
+/* --- Menge --- */
+
+.mengen-feld {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 28px;
+    padding: 6px 0;
+}
+
+.inv-schritt {
+    width: 54px;
+    height: 54px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    color: var(--text);
+}
+
+.inv-schritt:hover {
+    background: var(--surface-2);
+}
+
+.mengen-feld input[type="number"] {
+    width: 120px;
+    padding: 0;
+    font-family: var(--font-light);
+    font-size: 56px;
+    letter-spacing: -0.03em;
+    text-align: center;
+    background: none;
+    border: none;
+    border-radius: 0;
+    -moz-appearance: textfield;
+}
+
+.mengen-feld input[type="number"]::-webkit-outer-spin-button,
+.mengen-feld input[type="number"]::-webkit-inner-spin-button {
+    -webkit-appearance: none;
+    margin: 0;
+}
+
+.inv-einheit {
+    text-align: center;
+    font-family: var(--font-regular);
+    font-size: 13.5px;
+    color: var(--text-muted);
+    margin: 0 0 10px;
+}
+
+.inv-weiter {
+    width: 100%;
+    min-height: 56px;
+    font-size: 15.5px;
+}
+
+/* --- Navigation unter der Frage --- */
+
+.inv-navi {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    margin: 30px 32px 0;
+    padding-top: 18px;
+    border-top: 1px solid var(--surface-2);
+}
+
+.inv-zaehler {
+    font-family: var(--font-regular);
+    font-size: 13.5px;
+    color: var(--text-muted);
+}
+
+.inv-navi .text-link {
+    text-decoration: none;
+}
+
+.inv-navi .text-link:disabled {
+    opacity: 0.3;
+}
+
+.inv-neuer-eintrag {
+    display: flex;
+    margin: 12px auto 0;
+    text-decoration: none;
+}
+
+.inv-fehler {
+    margin: 28px 32px;
+    font-size: 15px;
+}
+
+/* --- Neuer Eintrag --- */
+
+.inv-formular {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    margin: 0 32px;
+}
+
+.inv-formular input {
+    width: 100%;
+    padding: 13px 14px;
+    font-size: 15px;
+}
+
+.inv-formular-aktionen {
+    display: flex;
+    gap: 10px;
+    margin: 18px 32px 0;
+}
+
+.inv-formular-aktionen button {
+    flex: 1;
+    min-height: 48px;
+}
+
+/* --- Abschluss --- */
+
+.inv-kennzahlen {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+}
+
+.inv-kennzahl {
+    padding: 20px 22px;
+}
+
+.inv-zahl {
+    display: block;
+    font-family: var(--font-light);
+    font-size: 44px;
+    letter-spacing: -0.03em;
+    line-height: 1.05;
+}
+
+.inv-kennzahl-text {
+    display: block;
+    font-family: var(--font-regular);
+    font-size: 13px;
+    color: var(--text-muted);
+}
+
+.inv-fehlt-titel {
+    margin: 30px 0 12px;
+}
+
+.inv-fehlt {
+    overflow: hidden;
+}
+
+.inv-fehlt-zeile {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 12px 18px;
+}
+
+.inv-fehlt-produkt {
+    flex: 1;
+    min-width: 0;
+    font-size: 14.5px;
+}
+
+.inv-fehlt-ort {
+    font-size: 13px;
+    color: var(--text-muted);
+    text-align: right;
+}
+
+.inv-auf-liste {
+    flex: none;
+    min-height: 0;
+    width: 30px;
+    height: 30px;
+    padding: 0;
+    border-radius: 50%;
+    color: var(--text);
+}
+
+.inv-auf-liste:disabled {
+    opacity: 1;
+    background: var(--surface-2);
+    border-color: var(--surface-2);
+    color: var(--text-leise);
+}
+
+.inv-nichts-fehlt {
+    margin: 26px 0 0;
+}
+
+.inv-sync-gross {
+    width: 100%;
+    min-height: 56px;
+    margin-top: 30px;
+    font-size: 15.5px;
+}
+
+/* --- Synchronisierungsleiste --- */
 
 #sync-leiste {
     position: fixed;
     bottom: 0;
     left: 0;
     right: 0;
-
-    background: var(--surface);
-    border-top: 1px solid var(--border);
-
-    padding: 10px 16px;
-
+    z-index: 10;
     display: flex;
-    flex-direction: column;
     align-items: center;
-    gap: 6px;
+    gap: 16px;
+    padding: 12px var(--rand);
+    padding-bottom: max(12px, env(safe-area-inset-bottom));
+    background: var(--bg);
+    border-top: 1px solid var(--border);
+}
 
-    z-index: 100;
+.sync-text {
+    flex: 1;
+    min-width: 0;
+    font-family: var(--font-regular);
+    font-size: 13px;
+    color: var(--text-muted);
+    line-height: 1.35;
+}
+
+.sync-text:empty::before {
+    content: "Auf diesem Gerät gespeichert";
+    color: var(--text-leise);
 }
 
 .sync-buttons {
     display: flex;
     gap: 10px;
+    flex: none;
 }
 
-#sync-leiste button {
-    width: auto;
-    flex-shrink: 0;
+/* ============================================================
+   Handy: die Frage füllt den Bildschirm, die Antworten liegen
+   unten in Daumenreichweite.
+   ============================================================ */
 
-    margin-top: 0;
-    padding: 10px 16px;
+@media (max-width: 899px) {
 
-    font-size: 1rem;
-    min-height: auto;
-}
-
-.start-button {
-    background: var(--akzent-reserve);
-    color: white;
-    border: none;
-}
-
-.start-button:hover {
-    background: var(--akzent-reserve-dunkel);
-}
-
-#sync-leiste #syncStatus {
-    font-size: 0.85rem;
-    color: var(--text-muted);
-    text-align: center;
-    line-height: 1.3;
-}
-
-.kopfzeile {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    margin-bottom: 10px;
-}
-
-h1 {
-    font-family: var(--font-medium);
-    font-size: 1.6rem;
-    margin: 0;
-    flex: 1;
-}
-
-.produkt {
-    font-family: var(--font-medium);
-}
-
-#ort {
-    font-size: 1.3rem;
-    color: var(--text);
-    font-weight: bold;
-    margin-bottom: 15px;
-}
-
-#fortschritt {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 10px;
-
-    margin-bottom: 20px;
-    color: var(--text-muted);
-    font-size: 0.9rem;
-}
-
-h2 {
-    font-size: 1.44rem;
-    margin-bottom: 20px;
-}
-
-button {
-    width: 100%;
-
-    padding: 12px;
-
-    margin-top: 8px;
-
-    border: none;
-    border-radius: 12px;
-
-    background: var(--akzent-inventar);
-    color: white;
-
-    font-family: var(--font-medium);
-    font-size: 1.04rem;
-    font-weight: bold;
-
-    cursor: pointer;
-    min-height: 48px;
-}
-
-button:hover {
-    background: var(--akzent-inventar-dunkel);
-}
-
-.ja-nein-reihe {
-    display: flex;
-    gap: 10px;
-}
-
-.ja-nein-reihe button {
-    width: auto;
-    flex: 1;
-}
-
-.neuer-eintrag-button {
-    background: var(--akzent-reserve);
-    color: white;
-    border: none;
-}
-
-.neuer-eintrag-button:hover {
-    background: var(--akzent-reserve-dunkel);
-}
-
-.abbrechen-button {
-    background: var(--surface);
-    color: var(--text-muted);
-    border: 1px solid var(--border);
-}
-
-.abbrechen-button:hover {
-    background: var(--surface-2);
-}
-
-.zurueck-button,
-.vor-button {
-    width: auto;
-    display: inline;
-
-    background: none;
-    color: inherit;
-    border: none;
-
-    padding: 0;
-    margin: 0;
-
-    font-family: inherit;
-    font-size: inherit;
-    font-weight: normal;
-
-    cursor: pointer;
-    min-height: auto;
-}
-
-.zurueck-button:hover,
-.vor-button:hover {
-    color: var(--text-muted);
-    background: none;
-    text-decoration: underline;
-}
-
-input[type="text"] {
-    width: 100%;
-
-    padding: 15px;
-
-    font-family: var(--font-medium);
-    font-size: 1.2rem;
-    min-height: 50px;
-
-    border: none;
-    border-radius: 12px;
-    background: var(--surface-2);
-    color: var(--text);
-
-    box-sizing: border-box;
-
-    margin-top: 10px;
-}
-
-input[type="number"] {
-    width: 100%;
-
-    padding: 15px;
-    padding-right: 90px;
-
-    font-family: var(--font-medium);
-    font-size: 1.5rem;
-    min-height: 60px;
-    text-align: center;
-
-    border: none;
-    border-radius: 12px;
-    background: var(--surface-2);
-    color: var(--text);
-
-    box-sizing: border-box;
-}
-
-.mengen-feld {
-    position: relative;
-}
-
-.mengen-feld .einheit-suffix {
-    position: absolute;
-    right: 20px;
-    top: 50%;
-    transform: translateY(-50%);
-
-    color: var(--text-muted);
-    font-family: var(--font-light);
-    font-size: 1rem;
-
-    pointer-events: none;
-}
-
-pre {
-    text-align: left;
-    white-space: pre-wrap;
-    font-size: 0.9rem;
-}
-
-
-@media (max-width: 600px) {
-
-    body {
-        padding: 10px;
+    .inv-seite {
+        padding-bottom: 96px;
     }
 
-    .container {
-        max-width: 100%;
-        padding: 20px;
+    .inv-tabellen-karte {
+        display: flex;
     }
 
-    h1 {
-        font-size: 1.92rem;
+    .inv-karte {
+        display: flex;
+        flex-direction: column;
+        min-height: calc(100dvh - 300px);
+        padding-bottom: 16px;
     }
 
-    h2 {
-        font-size: 1.6rem;
+    .inv-ort {
+        margin: 22px 18px 12px;
     }
 
-    button {
-        font-size: 1.12rem;
-        min-height: 56px;
+    .inv-frage {
+        font-size: 30px;
+        margin: 0 18px 24px;
     }
 
-    input[type="number"] {
-        font-size: 1.6rem;
-        min-height: 70px;
+    /* Die Antworten rutschen ans untere Ende der Karte. */
+    .inv-antworten {
+        margin: auto 18px 0;
     }
 
-    #fortschritt,
-    #ort {
-        font-size: 1.1rem;
+    /* Im Entwurf steht "Unverändert" auf dem Handy über Ja/Nein. */
+    .inv-ja-nein {
+        order: 2;
     }
+
+    .inv-unveraendert {
+        order: 1;
+    }
+
+    .inv-navi {
+        margin: 18px 18px 0;
+        padding-top: 14px;
+    }
+
+    .inv-formular,
+    .inv-fehler {
+        margin-left: 18px;
+        margin-right: 18px;
+    }
+
+    .inv-formular-aktionen {
+        margin: 18px 18px 0;
+    }
+
+    .mengen-feld {
+        gap: 20px;
+    }
+
+    .mengen-feld input[type="number"] {
+        width: 100px;
+        font-size: 48px;
+    }
+
+    #sync-leiste {
+        padding: 10px var(--rand);
+        padding-bottom: max(10px, env(safe-area-inset-bottom));
+        gap: 12px;
+    }
+
+    .sync-text {
+        font-size: 11.5px;
+    }
+
+    /* Auf dem Handy tragen die beiden Knöpfe nur ihr Symbol. */
+    .sync-buttons button {
+        min-height: 38px;
+        padding: 8px 12px;
+    }
+
 }

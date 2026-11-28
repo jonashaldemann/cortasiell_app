@@ -3,8 +3,8 @@
   "short_name": "Kalender",
   "start_url": "./",
   "display": "standalone",
-  "background_color": "#ffffff",
-  "theme_color": "#a62c37",
+  "background_color": "#f5f2ec",
+  "theme_color": "#26302b",
   "icons": [
     {
       "src": "icons/icon-192.png",

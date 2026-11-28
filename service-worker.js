@@ -1,6 +1,12 @@
-const CACHE_NAME = "cortasiell-dashboard-v5";
+const CACHE_NAME = "cortasiell-dashboard-v6";
 
 const FILES_TO_CACHE = [
+    "./shared/farbpalette.css",
+    "./shared/icons.svg",
+    "./shared/bilder/startbild.jpg",
+    "./shared/fonts/nudica-regular-webfont.woff2",
+    "./shared/fonts/nudica-regular-webfont.woff",
+    "./start.js",
     "./",
     "./index.html",
     "./style.css",

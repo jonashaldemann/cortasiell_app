@@ -1,8 +1,8 @@
 <!DOCTYPE html>
-<html>
+<html lang="de">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 
     <title>Notizen Cortasiell</title>
 
@@ -12,50 +12,92 @@
 
     <link rel="icon" href="icons/icon-192.png">
     <link rel="apple-touch-icon" href="icons/icon-192.png">
-    <meta name="theme-color" content="#939081">
+    <meta name="theme-color" content="#26302b">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-title" content="Notizen">
 </head>
 
 <body>
 
-    <div class="kopfzeile">
-        <h1>Notizen</h1>
-        <button class="icon-btn" onclick="window.hilfeOeffnen()" aria-label="Hilfe" title="Hilfe">?</button>
-        <a href="../" class="icon-btn" aria-label="Startseite" title="Startseite">
-            <svg viewBox="0 0 24 24" width="22" height="22"><path d="M12 3l9 8h-3v9h-5v-6H11v6H6v-9H3z" fill="currentColor"/></svg>
+    <header class="kopfzeile">
+
+        <a class="wortmarke" href="../">
+            <svg class="ic"><use href="../shared/icons.svg#pfeil-links"></use></svg>
+            <span>Cortasiell</span>
         </a>
-    </div>
+
+        <nav class="modulnav">
+            <a href="../kalender/">Kalender</a>
+            <a href="../projekte/">Projekte</a>
+            <a href="../einkaufsliste/">Einkauf</a>
+            <a href="../menuplan/">Menüplan</a>
+            <a href="./" class="aktiv">Notizen</a>
+            <a href="../adressen/">Adressen</a>
+            <a href="../inventar/">Inventar</a>
+        </nav>
+
+        <div class="kopf-aktionen">
+            <button type="button" class="icon-btn" onclick="window.hilfeOeffnen()" aria-label="Hilfe" title="Hilfe">
+                <svg class="ic"><use href="../shared/icons.svg#hilfe"></use></svg>
+            </button>
+            <button type="button" class="rund-knopf nur-handy" onclick="window.eingabeUmschalten()" aria-label="Neue Notiz" title="Neue Notiz">
+                <svg class="ic"><use href="../shared/icons.svg#plus"></use></svg>
+            </button>
+        </div>
+
+    </header>
+
+    <main class="seite">
+
+        <div class="seiten-kopf">
+            <div class="titelblock">
+                <h1 class="seiten-titel">Notizen</h1>
+                <p class="seiten-untertitel" id="notizUntertitel">Für alles, was sonst keinen Platz hat.</p>
+            </div>
+            <div class="kopf-knoepfe">
+                <button type="button" class="text-link hidden" id="papierkorbKnopf" onclick="window.papierkorbUmschalten()">
+                    <svg class="ic ic-klein"><use href="../shared/icons.svg#papierkorb"></use></svg>
+                    <span id="papierkorbText">Papierkorb</span>
+                </button>
+            </div>
+        </div>
+
+        <div class="neue-notiz karte" id="neueNotiz">
+            <textarea id="neueNotizText" placeholder="Neue Notiz …" rows="3"></textarea>
+            <div class="neue-notiz-reihe">
+                <input type="text" id="neueNotizName" placeholder="Dein Name" onchange="window.notizNameGeaendert()">
+                <button class="primaer" onclick="window.notizHinzufuegen()">
+                    <svg class="ic"><use href="../shared/icons.svg#plus"></use></svg>
+                    Hinzufügen
+                </button>
+            </div>
+        </div>
+
+        <div id="notizenListe" class="notizen-liste">
+            <p class="hinweis-text">Lädt…</p>
+        </div>
+
+        <div id="notizenPapierkorb" class="hidden"></div>
+
+    </main>
 
     <div id="hilfeOverlay" class="overlay hidden">
         <div class="sheet">
             <div class="sheet-head">
                 <h2>Hilfe</h2>
-                <button class="icon-btn" onclick="window.hilfeSchliessen()">✕</button>
+                <button type="button" class="icon-btn" onclick="window.hilfeSchliessen()">✕</button>
             </div>
             <p>
-                Text eintragen, Namen dazuschreiben, fertig. Klick auf
-                eine Notiz zum Bearbeiten. Am Griff ⠿ verschieben.
+                Text eintragen, Namen dazuschreiben, fertig. Die erste
+                Zeile einer Notiz dient als Titel. Klick auf eine Notiz
+                zum Bearbeiten, am Griff unten rechts verschieben.
                 <br><br>
-                Gelöscht = ausgegraut im Papierkorb unten (↺
-                wiederherstellen, 🗑 endgültig löschen).
+                Gelöscht = ausgegraut im Papierkorb, der sich oben rechts
+                öffnen lässt (Pfeil wiederherstellen, Papierkorb-Symbol
+                endgültig löschen).
             </p>
         </div>
     </div>
-
-    <div class="neue-notiz">
-        <textarea id="neueNotizText" placeholder="Neue Notiz…" rows="3"></textarea>
-        <div class="neue-notiz-reihe">
-            <input type="text" id="neueNotizName" placeholder="Dein Name" onchange="window.notizNameGeaendert()">
-            <button onclick="window.notizHinzufuegen()">Hinzufügen</button>
-        </div>
-    </div>
-
-    <div id="notizenListe" class="notizen-liste">
-        <p class="hinweis-text">Lädt…</p>
-    </div>
-
-    <div id="notizenPapierkorb"></div>
 
     <script type="module" src="notizen.js"></script>
 

@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html>
+<html lang="de">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
@@ -12,44 +12,105 @@
 
     <link rel="icon" href="icons/icon-192.png">
     <link rel="apple-touch-icon" href="icons/icon-192.png">
-    <meta name="theme-color" content="#a62c37">
+    <meta name="theme-color" content="#26302b">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-title" content="Kalender">
 </head>
 
 <body>
 
-    <div class="kal-app">
+    <header class="kopfzeile">
 
-        <header class="kal-kopf">
-            <button class="kal-pfeil" id="kalZurueck" aria-label="Zurück" title="Zurück (Pfeil links)">‹</button>
-            <h1 id="kalPeriode">Kalender</h1>
-            <button class="kal-pfeil" id="kalVor" aria-label="Weiter" title="Weiter (Pfeil rechts)">›</button>
-            <button class="kal-textknopf" id="kalHeute" title="Heute (T)">Heute</button>
-            <button class="kal-rund" id="kalNeu" aria-label="Neues Ereignis" title="Neues Ereignis (N)">+</button>
-            <button class="icon-btn" id="kalHilfe" aria-label="Hilfe" title="Hilfe">?</button>
-            <a href="../" class="icon-btn" aria-label="Startseite" title="Startseite">
-                <svg viewBox="0 0 24 24" width="22" height="22"><path d="M12 3l9 8h-3v9h-5v-6H11v6H6v-9H3z" fill="currentColor"/></svg>
-            </a>
-        </header>
+        <a class="wortmarke" href="../">
+            <svg class="ic"><use href="../shared/icons.svg#pfeil-links"></use></svg>
+            <span>Cortasiell</span>
+        </a>
 
-        <div class="kal-segment" id="kalSegment" role="tablist">
-            <button type="button" data-ansicht="tag" title="Tagesansicht (1)">Tag</button>
-            <button type="button" data-ansicht="woche" title="Wochenansicht (2)">Woche</button>
-            <button type="button" data-ansicht="monat" title="Monatsansicht (3)">Monat</button>
+        <nav class="modulnav">
+            <a href="./" class="aktiv">Kalender</a>
+            <a href="../projekte/">Projekte</a>
+            <a href="../einkaufsliste/">Einkauf</a>
+            <a href="../menuplan/">Menüplan</a>
+            <a href="../notizen/">Notizen</a>
+            <a href="../adressen/">Adressen</a>
+            <a href="../inventar/">Inventar</a>
+        </nav>
+
+        <div class="kopf-aktionen">
+            <button type="button" class="icon-btn" id="kalHilfe" aria-label="Hilfe" title="Hilfe">
+                <svg class="ic"><use href="../shared/icons.svg#hilfe"></use></svg>
+            </button>
+            <button type="button" class="rund-knopf nur-handy" id="kalNeuHandy" aria-label="Neues Ereignis" title="Neues Ereignis (N)">
+                <svg class="ic"><use href="../shared/icons.svg#plus"></use></svg>
+            </button>
         </div>
 
-        <main class="kal-buehne" id="kalBuehne"></main>
+    </header>
 
-        <div class="kal-status" id="kalStatus"></div>
+    <div class="kal-app">
+
+        <!-- Seitenleiste nur am Browser: Neues Ereignis, Mini-Monat,
+             Legende und die nächsten Termine. -->
+        <aside class="kal-seite">
+
+            <button type="button" class="primaer kal-neu" id="kalNeu" title="Neues Ereignis (N)">
+                <svg class="ic"><use href="../shared/icons.svg#plus"></use></svg>
+                Neues Ereignis
+            </button>
+
+            <div class="kal-mini" id="kalMini"></div>
+
+            <div class="kal-legende">
+                <h3 class="rubrik">Darstellung</h3>
+                <div class="kal-legende-zeile"><span class="kal-muster gefuellt"></span>Aufenthalte · Personen</div>
+                <div class="kal-legende-zeile"><span class="kal-muster getoent"></span>Arbeiten</div>
+                <div class="kal-legende-zeile"><span class="kal-muster kontur"></span>Ereignisse</div>
+            </div>
+
+            <div class="kal-demnaechst">
+                <h3 class="rubrik">Demnächst</h3>
+                <div id="kalDemnaechst"></div>
+            </div>
+
+        </aside>
+
+        <div class="kal-haupt">
+
+            <div class="kal-leiste">
+
+                <h1 class="seiten-titel" id="kalPeriode">Kalender</h1>
+
+                <div class="kal-blaettern">
+                    <button type="button" class="icon-btn" id="kalZurueck" aria-label="Zurück" title="Zurück (Pfeil links)">
+                        <svg class="ic"><use href="../shared/icons.svg#pfeil-links"></use></svg>
+                    </button>
+                    <button type="button" class="icon-btn" id="kalVor" aria-label="Weiter" title="Weiter (Pfeil rechts)">
+                        <svg class="ic"><use href="../shared/icons.svg#pfeil-rechts"></use></svg>
+                    </button>
+                    <button type="button" id="kalHeute" title="Heute (T)">Heute</button>
+                </div>
+
+                <div class="segment" id="kalSegment" role="tablist">
+                    <button type="button" data-ansicht="tag" title="Tagesansicht (1)">Tag</button>
+                    <button type="button" data-ansicht="woche" title="Wochenansicht (2)">Woche</button>
+                    <button type="button" data-ansicht="monat" title="Monatsansicht (3)">Monat</button>
+                </div>
+
+            </div>
+
+            <main class="kal-buehne" id="kalBuehne"></main>
+
+        </div>
 
     </div>
+
+    <div class="kal-status" id="kalStatus"></div>
 
     <div id="hilfeOverlay" class="overlay hidden">
         <div class="sheet">
             <div class="sheet-head">
                 <h2>Hilfe</h2>
-                <button class="icon-btn" id="kalHilfeZu">✕</button>
+                <button type="button" class="icon-btn" id="kalHilfeZu">✕</button>
             </div>
             <p>
                 <b>Ansicht wechseln:</b> Tag / Woche / Monat oben umschalten,
@@ -74,11 +135,18 @@
                 Wochenansicht. Auf dem Handy hat ein ausgewähltes Ereignis
                 ein ✕ zum Löschen.
                 <br><br>
+                <b>Darstellung:</b> Jedes Ereignis ist entweder ein
+                <b>Aufenthalt</b> (dunkel gefüllt), eine <b>Arbeit</b>
+                (getönt) oder ein <b>Ereignis</b> (nur Rahmen). Die Art
+                lässt sich im Editor umstellen; ohne eigene Wahl gilt als
+                Aufenthalt, was Namen im Titel hat, alles übrige als Arbeit.
+                <br><br>
                 <b>Personen &amp; Menüplan:</b> Namen einfach in den Titel
                 schreiben – "Alfred &amp; Stella", "Ferien mit Anna, Tim".
                 Bekannte Namen werden automatisch erkannt und an Menüplan und
-                Einkaufsliste weitergegeben. Neue Namen schlägt der Editor
-                einmalig zum Bestätigen vor; danach kennt die App sie.
+                Einkaufsliste weitergegeben; im Editor lassen sie sich auch
+                als Chips antippen. Neue Namen schlägt der Editor einmalig
+                zum Bestätigen vor; danach kennt die App sie.
             </p>
             <div id="kalNamenVerwaltung"></div>
         </div>
@@ -88,17 +156,20 @@
         <div class="sheet kal-editor">
 
             <div class="sheet-head">
-                <button type="button" class="kal-textknopf" id="ereignisAbbrechen">Abbrechen</button>
+                <button type="button" class="text-link" id="ereignisAbbrechen">Abbrechen</button>
                 <h2 id="ereignisUeberschrift">Neues Ereignis</h2>
-                <button type="button" class="kal-textknopf kal-betont" id="ereignisSpeichern">Fertig</button>
+                <button type="button" class="primaer kal-fertig" id="ereignisSpeichern">Fertig</button>
             </div>
 
             <input type="text" id="ereignisTitel" class="kal-titelfeld" placeholder="Titel" autocomplete="off">
 
-            <div class="kal-feldgruppe">
+            <div class="sheet-gruppe kal-feldgruppe">
 
                 <label class="kal-schalterzeile">
-                    <span>Ganztägig</span>
+                    <span>
+                        <svg class="ic"><use href="../shared/icons.svg#uhr"></use></svg>
+                        Ganztägig
+                    </span>
                     <input type="checkbox" id="ereignisGanztags" class="kal-schalter">
                 </label>
 
@@ -118,16 +189,24 @@
 
             <p class="kal-fehler hidden" id="ereignisFehler"></p>
 
-            <div class="kal-farbreihe" id="ereignisFarben"></div>
+            <!-- Art des Ereignisses - bestimmt die Darstellung im Raster. -->
+            <div class="kal-typreihe" id="ereignisTyp">
+                <button type="button" class="chip" data-typ="aufenthalt">Aufenthalt</button>
+                <button type="button" class="chip" data-typ="arbeit">Arbeit</button>
+                <button type="button" class="chip" data-typ="ereignis">Ereignis</button>
+            </div>
 
-            <div class="kal-personenbereich" id="ereignisPersonen"></div>
+            <div class="sheet-gruppe kal-personenbereich" id="ereignisPersonen"></div>
 
             <label class="kal-notizlabel">
-                Notiz
+                <span class="rubrik">Notiz</span>
                 <textarea id="ereignisNotiz" rows="2" placeholder="optional"></textarea>
             </label>
 
-            <button type="button" class="loeschen-button hidden" id="ereignisLoeschen">Ereignis löschen</button>
+            <button type="button" class="loeschen-button hidden" id="ereignisLoeschen">
+                <svg class="ic"><use href="../shared/icons.svg#papierkorb"></use></svg>
+                Ereignis löschen
+            </button>
 
         </div>
     </div>

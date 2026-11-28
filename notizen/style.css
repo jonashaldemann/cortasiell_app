@@ -1,153 +1,140 @@
-* {
-    box-sizing: border-box;
-}
+/* ============================================================
+   Notizen. Eingabekarte oben, darunter die Notizen im
+   Mauerwerk-Raster (drei Spalten am Browser, eine auf dem Handy).
+   Seitengerüst, Karten und Knöpfe kommen aus shared/theme.css.
+   ============================================================ */
 
-body {
-    font-family: var(--font-light);
-    font-size: 15px;
-    background-color: var(--bg);
-    color: var(--text);
-    margin: 0;
-    padding: 20px;
-}
-
-.kopfzeile {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    max-width: min(1100px, 96vw);
-    margin: 0 auto 16px;
-}
-
-h1 {
-    font-family: var(--font-medium);
-    font-size: 1.3rem;
-    color: var(--text);
-    margin: 0;
-    flex: 1;
-}
-
-.hinweis-text {
-    max-width: min(1100px, 96vw);
-    margin: 0 auto;
-    color: var(--text-muted);
-    font-size: 0.9rem;
-}
+/* --- Eingabe --- */
 
 .neue-notiz {
-    max-width: min(1100px, 96vw);
-    margin: 0 auto 20px;
-    background: var(--surface);
-    border-radius: 14px;
-    padding: 16px;
+    padding: 18px;
+    margin-bottom: 28px;
 }
 
 .neue-notiz textarea {
     width: 100%;
-    padding: 10px 12px;
-    font-family: inherit;
-    font-size: 0.95rem;
+    font-size: 15px;
+    padding: 0 0 12px;
+    background: none;
     border: none;
-    border-radius: 10px;
-    background: var(--surface-2);
-    color: var(--text);
-    box-sizing: border-box;
-    resize: vertical;
+    border-bottom: 1px solid var(--border);
+    border-radius: 0;
+}
+
+.neue-notiz textarea:focus {
+    border-color: var(--text-leise);
 }
 
 .neue-notiz-reihe {
     display: flex;
-    gap: 8px;
-    margin-top: 8px;
+    gap: 10px;
+    margin-top: 14px;
 }
 
 .neue-notiz-reihe input[type="text"] {
     flex: 1;
     min-width: 0;
-    padding: 10px 12px;
-    font-family: inherit;
-    font-size: 0.9rem;
-    border: none;
-    border-radius: 10px;
-    background: var(--surface-2);
-    color: var(--text);
-    box-sizing: border-box;
+    max-width: 240px;
 }
 
 .neue-notiz-reihe button {
-    width: auto;
     flex: none;
-    margin-top: 0;
-    padding: 10px 16px;
+    margin-left: auto;
 }
 
+/* --- Mauerwerk-Raster --- */
+
 .notizen-liste {
-    max-width: min(1100px, 96vw);
-    margin: 0 auto;
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
-    gap: 14px;
-    align-items: start;
+    columns: 3;
+    column-gap: 14px;
 }
 
 .notiz-kachel {
+    break-inside: avoid;
+    display: inline-block; /* hält die Karte in einer Spalte zusammen */
+    width: 100%;
+    margin-bottom: 14px;
     background: var(--surface);
-    border-left: 4px solid var(--akzent-notizen);
-    border-radius: 10px;
-    padding: 10px 16px 14px;
-}
-
-.notiz-kachel-kopf {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    margin-bottom: 2px;
-}
-
-.notiz-griff {
-    color: var(--text-muted);
-    cursor: grab;
-    touch-action: none; /* sonst hijackt Touch-Scrollen die Ziehgeste */
-}
-
-.notiz-griff.unsichtbar {
-    visibility: hidden;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-karte);
+    padding: 18px 20px 12px;
+    box-sizing: border-box;
 }
 
 .notiz-text {
     margin: 0;
-    font-size: 0.9rem;
-    white-space: pre-wrap;
-    word-break: break-word;
     cursor: pointer;
 }
 
-.notiz-autor {
-    margin-top: 10px;
-    font-size: 0.75rem;
-    color: var(--text-muted);
-    text-align: right;
+.notiz-titelzeile {
+    display: block;
+    font-family: var(--font-medium);
+    font-size: 15px;
+    line-height: 1.4;
+    word-break: break-word;
+}
+
+.notiz-rest {
+    display: block;
+    margin-top: 2px;
+    font-size: 14.5px;
+    line-height: 1.5;
+    white-space: pre-wrap;
+    word-break: break-word;
+}
+
+.notiz-fuss {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-top: 14px;
+    padding-top: 10px;
+    border-top: 1px solid var(--surface-2);
+}
+
+.notiz-meta {
+    font-family: var(--font-regular);
+    font-size: 12px;
+    color: var(--text-leise);
 }
 
 .notiz-kachel-aktionen {
     display: flex;
+    align-items: center;
     gap: 2px;
 }
 
-.notiz-kachel-aktionen button {
-    width: auto;
-    background: none;
-    border: none;
-    color: var(--text-muted);
-    padding: 4px 6px;
-    min-height: auto;
-    margin: 0;
-    font-size: 0.9rem;
+/* Die Aktionen halten sich zurück, bis man über die Karte fährt. */
+.notiz-kachel-aktionen .row-action {
+    opacity: 0;
 }
 
-.notiz-kachel-aktionen button:hover {
-    color: var(--akzent-notizen-dunkel);
+.notiz-kachel:hover .notiz-kachel-aktionen .row-action {
+    opacity: 1;
+}
+
+.row-action {
+    min-height: 0;
+    padding: 5px;
     background: none;
+    border: none;
+    border-radius: var(--radius-knopf);
+    color: var(--text-leise);
+}
+
+.row-action:hover {
+    background: var(--surface-2);
+    color: var(--text);
+}
+
+.notiz-griff {
+    display: flex;
+    align-items: center;
+    padding: 5px;
+    color: var(--text-leise);
+    cursor: grab;
+    touch-action: none; /* sonst hijackt Touch-Scrollen die Ziehgeste */
 }
 
 .notiz-kachel.dragging {
@@ -155,59 +142,78 @@ h1 {
 }
 
 .notiz-kachel.papierkorb {
-    opacity: 0.55;
+    opacity: 0.6;
 }
 
 .notiz-kachel.papierkorb .notiz-text {
     cursor: default;
 }
 
-.papierkorb-kopf {
-    max-width: min(1100px, 96vw);
-    margin: 24px auto 10px;
-    font-family: var(--font-medium);
-    font-size: 0.8rem;
-    color: var(--text-muted);
-    text-transform: uppercase;
-    letter-spacing: 0.03em;
+.notiz-kachel.papierkorb .notiz-kachel-aktionen .row-action {
+    opacity: 1;
 }
+
+.papierkorb-kopf {
+    margin: 32px 0 12px;
+}
+
+/* --- Bearbeiten --- */
 
 .notiz-bearbeiten-feld {
     width: 100%;
-    padding: 8px 10px;
-    font-family: inherit;
-    font-size: 0.9rem;
-    border: none;
-    border-radius: 8px;
+    font-size: 14.5px;
     background: var(--surface-2);
-    color: var(--text);
-    box-sizing: border-box;
-    resize: vertical;
+    border-color: transparent;
 }
 
 .notiz-speichern-button {
     width: 100%;
-    margin-top: 8px;
-    padding: 8px;
-    min-height: auto;
-    font-size: 0.85rem;
+    margin-top: 10px;
+    min-height: 36px;
 }
 
-button {
-    width: 100%;
-    padding: 12px;
-    margin-top: 8px;
-    border: none;
-    border-radius: 12px;
-    background: var(--akzent-notizen);
-    color: #fff;
-    font-family: var(--font-medium);
-    font-size: 1rem;
-    font-weight: bold;
-    cursor: pointer;
-    min-height: 44px;
+/* ============================================================
+   Zwischenbreiten und Handy
+   ============================================================ */
+
+@media (max-width: 1200px) {
+
+    .notizen-liste {
+        columns: 2;
+    }
+
 }
 
-button:hover {
-    background: var(--akzent-notizen-dunkel);
+@media (max-width: 899px) {
+
+    .notizen-liste {
+        columns: 1;
+        column-gap: 0;
+    }
+
+    .notiz-kachel {
+        margin-bottom: 10px;
+        padding: 14px 16px 10px;
+    }
+
+    /* Auf dem Handy liegt die Eingabe hinter dem runden +-Knopf oben
+       rechts und klappt erst bei Bedarf auf. */
+    .neue-notiz {
+        display: none;
+        margin-bottom: 18px;
+    }
+
+    .neue-notiz.offen {
+        display: block;
+    }
+
+    .neue-notiz-reihe input[type="text"] {
+        max-width: none;
+    }
+
+    /* Ohne Mauszeiger müssen die Aktionen immer sichtbar sein. */
+    .notiz-kachel-aktionen .row-action {
+        opacity: 1;
+    }
+
 }

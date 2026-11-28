@@ -36,11 +36,15 @@ function pdfHexRgb(hex) {
   return PDFLib.rgb(((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255);
 }
 
+// Ein PDF kann keine CSS-Variablen lesen - deshalb stehen die Werte hier
+// als Hex. Sie entsprechen der Palette (shared/farbpalette.css):
+// --dunkel (#26302b) sowie dessen Mischungen mit --hell (#f5f2ec) bei
+// 70 % (--dunkel-70) und 12 % (--dunkel-12). Ändert sich dort die Basis, hier von Hand nachführen.
 let PDF_COLOR_TEXT, PDF_COLOR_MUTED, PDF_COLOR_BORDER;
 function initPdfColors() {
-  PDF_COLOR_TEXT = pdfHexRgb("#333333");
-  PDF_COLOR_MUTED = pdfHexRgb("#888888");
-  PDF_COLOR_BORDER = pdfHexRgb("#DDDDDD");
+  PDF_COLOR_TEXT = pdfHexRgb("#26302b");
+  PDF_COLOR_MUTED = pdfHexRgb("#646a65");
+  PDF_COLOR_BORDER = pdfHexRgb("#dcdbd5");
 }
 
 function chNumberPdf(n) {

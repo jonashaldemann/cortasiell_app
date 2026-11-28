@@ -1,6 +1,10 @@
-const CACHE_NAME = "cortasiell-notizen-v7";
+const CACHE_NAME = "cortasiell-notizen-v8";
 
 const FILES_TO_CACHE = [
+    "../shared/farbpalette.css",
+    "../shared/icons.svg",
+    "../shared/fonts/nudica-regular-webfont.woff2",
+    "../shared/fonts/nudica-regular-webfont.woff",
     "./",
     "./index.html",
     "./style.css",

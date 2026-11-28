@@ -1,137 +1,78 @@
-body {
-    font-family: var(--font-light);
-    font-size: 16px;
-    background-color: var(--bg);
-    color: var(--text);
-    margin: 0;
-    padding: 20px;
-    display: flex;
-    justify-content: center;
+/* ============================================================
+   Einkaufsliste. Am Browser zweispaltig: links Eingabe und Liste,
+   rechts Filter und "Aus dem Inventar". Auf dem Handy stehen die
+   Filterchips über der Liste, das Inventar-Feld darunter.
+
+   Seitengerüst, Karten, Knöpfe, Chips und Etiketten kommen aus
+   shared/theme.css.
+   ============================================================ */
+
+.ek-raster {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 340px;
+    gap: 40px;
+    align-items: start;
 }
 
-.container {
-    width: 100%;
-    max-width: 480px;
-    background: var(--surface);
-    border-radius: 16px;
-    padding: 20px;
-}
-
-/* Im Browser ist mehr Breite vorhanden als auf dem Handy - genutzt, damit
-   Text, Tag und Aktionen öfter auf einer Zeile Platz finden. */
-@media (min-width: 900px) {
-    .container {
-        max-width: 720px;
-    }
-}
-
-.kopfzeile {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    margin-bottom: 16px;
-}
-
-h1 {
-    font-family: var(--font-medium);
-    font-size: 1.3rem;
-    color: var(--text);
-    margin: 0;
-    flex: 1;
-}
-
-.hinweis-text {
-    color: var(--text-muted);
-    font-size: 0.9rem;
-}
+/* --- Eingabe --- */
 
 .hinzufuegen-reihe {
     display: flex;
-    gap: 8px;
-    margin-bottom: 16px;
+    gap: 10px;
+    margin-bottom: 18px;
 }
 
 .hinzufuegen-reihe input[type="text"] {
     flex: 1;
     min-width: 0;
-    padding: 12px 14px;
-    font-family: inherit;
-    font-size: 0.95rem;
-    border: none;
-    border-radius: 10px;
-    background: var(--surface-2);
-    color: var(--text);
-    box-sizing: border-box;
-}
-
-.inventar-holen-button {
-    width: 100%;
-    margin: 0 0 16px;
-    padding: 10px;
-    background: var(--surface-2);
-    color: var(--text);
-    border: 1px dashed var(--border);
-    font-family: var(--font-medium);
-    font-size: 0.9rem;
-}
-
-.inventar-holen-button:hover {
-    background: var(--border);
-}
-
-.inventar-holen-button:disabled {
-    opacity: 0.6;
+    padding: 13px 14px;
+    font-size: 15px;
 }
 
 .hinzufuegen-reihe button {
-    width: auto;
-    margin-top: 0;
-    padding: 12px 16px;
+    flex: none;
+    padding: 13px 20px;
 }
+
+/* --- Liste --- */
 
 .einkaufs-liste {
     display: flex;
     flex-direction: column;
-    gap: 8px;
-    min-height: 20px;
+    min-height: 44px;
+    overflow: hidden;
 }
 
 .einkaufs-zeile {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 10px;
-    background: var(--surface-2);
-    border-radius: 12px;
-    padding: 10px 12px;
+    gap: 12px;
+    padding: 13px 16px;
 }
 
 .einkaufs-zeile.dragging {
     opacity: 0.4;
 }
 
-.einkaufs-zeile.erledigt {
-    opacity: 0.55;
-}
-
 .einkaufs-zeile.erledigt .zeile-text {
     text-decoration: line-through;
+    color: var(--text-leise);
+}
+
+.einkaufs-zeile.erledigt input[type="checkbox"] {
+    background: var(--dunkel-45);
+    border-color: var(--dunkel-45);
 }
 
 .zeile-griff,
 .zeile-griff-platzhalter {
     flex: none;
-    width: 16px;
-    color: var(--text-muted);
+    width: 15px;
+    height: 15px;
+    color: var(--text-leise);
     cursor: grab;
-    text-align: center;
     touch-action: none; /* sonst hijackt Touch-Scrollen die Ziehgeste */
-}
-
-.einkaufs-zeile input[type="checkbox"] {
-    flex: none;
-    width: 20px;
-    height: 20px;
 }
 
 .zeile-text {
@@ -142,260 +83,170 @@ h1 {
        Text bis zur Mindestbreite, danach bricht die Zeile um. */
     flex: 0 1 auto;
     min-width: 60px;
-    font-size: 0.95rem;
+    font-size: 15px;
     word-break: break-word;
-}
-
-.zeile-link {
-    flex: none;
-    text-decoration: none;
-    font-size: 1rem;
-    padding: 0 4px;
+    cursor: text;
 }
 
 .zeile-bearbeiten-block {
     display: flex;
     flex-direction: column;
-    gap: 4px;
+    gap: 6px;
     flex: 1;
     min-width: 0;
 }
 
 .link-bearbeiten-feld {
-    padding: 6px 8px;
-    font-family: inherit;
-    font-size: 0.8rem;
-    border: none;
-    border-radius: 8px;
-    background: var(--surface);
-    color: var(--text);
-    box-sizing: border-box;
-}
-
-/* Bleibt in der Regel auf derselben Zeile wie Text/Checkbox/Löschen -
-   .zeile-text hat einen Mindestbreite, ab der die Zeile umbricht statt
-   den Pin einfach wegzuquetschen; nur bei besonders langem Text rutscht
-   er so auf eine eigene Zeile. */
-.zeile-pin {
-    flex: none;
-    display: flex;
-    align-items: center;
-    gap: 6px;
-}
-
-.pin-button {
-    width: auto;
-    background: none;
-    border: none;
-    color: var(--text-muted);
-    opacity: 0.5;
-    font-size: 1rem;
-    cursor: pointer;
-    padding: 2px 4px;
-    min-height: auto;
-    margin: 0;
-}
-
-.pin-button:hover {
-    opacity: 1;
-    background: none;
-}
-
-.pin-chip {
-    font-size: 0.8rem;
-    background: var(--akzent-einkauf-dunkel);
-    color: #fff;
-    padding: 3px 9px;
-    border-radius: 999px;
-    white-space: nowrap;
-    cursor: pointer;
-}
-
-.pin-feld,
-.text-bearbeiten-feld {
-    padding: 6px 8px;
-    font-family: inherit;
-    font-size: 0.85rem;
-    border: none;
-    border-radius: 8px;
-    background: var(--surface);
-    color: var(--text);
-    box-sizing: border-box;
-}
-
-.pin-feld {
-    width: 110px;
+    font-size: 13px;
+    padding: 7px 10px;
+    background: var(--surface-2);
+    border-color: transparent;
 }
 
 .text-bearbeiten-feld {
     flex: 1;
     min-width: 0;
-    font-size: 0.95rem;
+    font-size: 15px;
+    padding: 7px 10px;
+    background: var(--surface-2);
+    border-color: transparent;
+}
+
+/* Etiketten und Namenszuweisung ganz rechts in der Zeile. */
+.zeile-pin {
+    flex: none;
+    margin-left: auto;
+    display: flex;
+    align-items: center;
+    gap: 7px;
+}
+
+.zeile-pin a.etikett {
+    text-decoration: none;
+}
+
+.zeile-pin a.etikett:hover {
+    background: var(--border);
+}
+
+button.etikett {
+    min-height: 0;
+    cursor: pointer;
+}
+
+button.etikett.person:hover {
+    background: var(--dunkel-70);
+}
+
+.pin-button {
+    min-height: 0;
+    padding: 5px;
+    background: none;
+    border: none;
+    border-radius: var(--radius-knopf);
+    color: var(--text-leise);
+}
+
+.pin-button:hover {
+    background: var(--surface-2);
+    color: var(--text);
+}
+
+.pin-feld {
+    width: 120px;
+    font-size: 13.5px;
+    padding: 6px 10px;
+    background: var(--surface-2);
+    border-color: transparent;
+}
+
+.row-action {
+    flex: none;
+    min-height: 0;
+    padding: 5px;
+    background: none;
+    border: none;
+    border-radius: var(--radius-knopf);
+    color: var(--text-leise);
+    font-size: 14px;
+}
+
+.row-action:hover {
+    background: var(--surface-2);
+    color: var(--text);
+}
+
+/* Namensauswahl unter der Zeile, solange ein Name zugewiesen wird. */
+.pin-vorschlaege {
+    flex-basis: 100%;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 7px;
+    margin-top: 2px;
+}
+
+.ek-leer {
+    color: var(--text-muted);
+    font-size: 13.5px;
+    padding: 16px;
+    margin: 0;
+}
+
+/* --- Erledigt --- */
+
+.erledigt-kopf {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 16px;
+    margin: 30px 0 12px;
+}
+
+.erledigt-kopf .rubrik {
+    margin: 0;
+}
+
+/* --- Rechte Spalte --- */
+
+.ek-spalte {
+    display: flex;
+    flex-direction: column;
+    gap: 30px;
+}
+
+.ek-karte {
+    padding: 18px;
 }
 
 .filter-reihe {
     display: flex;
     flex-wrap: wrap;
-    gap: 6px;
-    margin-bottom: 12px;
+    gap: 7px;
 }
 
 .filter-reihe:empty {
     display: none;
-    margin-bottom: 0;
 }
 
-.filter-chip {
-    width: auto;
-    margin-top: 0;
-    padding: 6px 12px;
-    min-height: auto;
-    font-family: var(--font-light);
-    font-weight: normal;
-    font-size: 0.8rem;
-    border-radius: 999px;
-    background: var(--surface-2);
-    color: var(--text-muted);
+.ek-karte .hinweis-text {
+    margin-top: 14px;
 }
 
-.filter-chip:hover {
-    background: var(--surface-2);
-    filter: brightness(0.95);
+.ek-karte-text {
+    margin: 0 0 16px;
 }
 
-.filter-chip.aktiv {
-    background: var(--akzent-einkauf);
-    color: var(--text);
-    font-family: var(--font-medium);
-}
-
-.row-action {
-    width: auto;
-    flex: none;
-    background: none;
-    border: none;
-    color: var(--text-muted);
-    font-size: 1rem;
-    cursor: pointer;
-    padding: 4px 6px;
-    min-height: auto;
-    margin: 0;
-}
-
-.row-action:hover {
-    color: var(--akzent-einkauf-dunkel);
-    background: none;
-}
-
-.erledigt-kopf {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    margin: 20px 0 8px;
-}
-
-.erledigt-kopf h2 {
-    font-family: var(--font-medium);
-    font-size: 0.85rem;
-    color: var(--text-muted);
-    margin: 0;
-    text-transform: uppercase;
-    letter-spacing: 0.03em;
-}
-
-.loeschen-alle-button {
-    width: auto;
-    background: none;
-    color: var(--text-muted);
-    font-size: 0.8rem;
-    padding: 4px 8px;
-    min-height: auto;
-    margin: 0;
-}
-
-.loeschen-alle-button:hover {
-    background: var(--surface-2);
-    color: var(--text);
-}
-
-button {
+.ek-inventar button {
     width: 100%;
-    padding: 12px;
-    margin-top: 8px;
-    border: none;
-    border-radius: 12px;
-    background: var(--akzent-einkauf);
-    color: var(--text);
-    font-family: var(--font-medium);
-    font-size: 1rem;
-    font-weight: bold;
-    cursor: pointer;
-    min-height: 44px;
 }
 
-button:hover {
-    background: var(--akzent-einkauf-dunkel);
-    color: #fff;
-}
+/* --- Statuszeile --- */
 
-/* Namen aus dem Kalender: Personen, die laut Kalender demnächst da sind,
-   aber noch keinen Eintrag auf der Liste haben. Antippen filtert – alles,
-   was dann erfasst wird, wird automatisch dieser Person zugeordnet. */
-.filter-chip.kalender {
-    background: var(--surface);
-    border: 1px dashed var(--border);
-    color: var(--text-muted);
-}
-
-.filter-chip.kalender.aktiv {
-    background: var(--akzent-einkauf);
-    border-style: solid;
-    color: var(--text);
-}
-
-/* Namensauswahl unter der Zeile, solange 📌 bearbeitet wird. */
-.pin-vorschlaege {
-    flex-basis: 100%;
-    display: flex;
-    flex-wrap: wrap;
-    gap: 6px;
-    margin-top: 2px;
-}
-
-.pin-vorschlag {
-    width: auto;
-    margin-top: 0;
-    min-height: auto;
-    padding: 5px 10px;
-    border-radius: 999px;
-    font-family: var(--font-light);
-    font-weight: normal;
-    font-size: 0.78rem;
-    background: var(--surface);
-    color: var(--text-muted);
-}
-
-.pin-vorschlag:hover {
-    background: var(--surface);
-    filter: brightness(0.95);
-}
-
-.pin-vorschlag.anwesend {
-    color: var(--text);
-}
-
-.pin-vorschlag.aktiv {
-    background: var(--akzent-einkauf);
-    color: var(--text);
-    font-family: var(--font-medium);
-}
-
-/* Statuszeile: zeigt, ob der Stand frisch von Nextcloud kommt. */
 .ek-status {
-    font-size: 0.72rem;
-    color: var(--text-muted);
-    text-align: center;
-    margin-top: 16px;
+    font-family: var(--font-regular);
+    font-size: 11.5px;
+    color: var(--text-leise);
+    margin-top: 32px;
 }
 
 .ek-status:empty {
@@ -403,5 +254,85 @@ button:hover {
 }
 
 .ek-status.warnung {
-    color: var(--rot-dunkel);
+    color: var(--text);
+}
+
+/* ============================================================
+   Handy: eine Spalte. Die Filterchips rücken über die Liste,
+   das Inventar-Feld ans Ende.
+   ============================================================ */
+
+@media (max-width: 899px) {
+
+    .ek-raster {
+        display: flex;
+        flex-direction: column;
+        /* align-items: start aus der Browser-Ansicht würde hier dafür
+           sorgen, dass jeder Block nur so breit wird wie sein Inhalt. */
+        align-items: stretch;
+        gap: 0;
+    }
+
+    /* Damit sich die Reihenfolge einzeln steuern lässt, lösen sich die
+       beiden Spalten auf und ihre Kinder werden direkte Geschwister. */
+    .ek-inhalt,
+    .ek-spalte {
+        display: contents;
+    }
+
+    .hinzufuegen-reihe {
+        order: 1;
+        margin-bottom: 14px;
+    }
+
+    .hinzufuegen-reihe button {
+        width: 46px;
+        padding: 0;
+    }
+
+    .ek-filter {
+        order: 2;
+        margin-bottom: 14px;
+    }
+
+    /* Auf dem Handy stehen die Chips frei über der Liste statt in einer
+       Karte - sonst wird der Kopfbereich zu schwer. */
+    .ek-filter .rubrik,
+    .ek-filter .hinweis-text {
+        display: none;
+    }
+
+    .ek-filter .karte {
+        background: none;
+        border: none;
+        padding: 0;
+    }
+
+    .einkaufs-liste.karte {
+        order: 3;
+    }
+
+    #erledigtBereich {
+        order: 4;
+    }
+
+    .ek-inventar {
+        order: 5;
+        margin-top: 26px;
+    }
+
+    .einkaufs-zeile {
+        padding: 12px 14px;
+        gap: 10px;
+    }
+
+    .erledigt-kopf {
+        margin: 22px 0 10px;
+    }
+
+    .ek-status {
+        order: 6;
+        margin-top: 22px;
+    }
+
 }

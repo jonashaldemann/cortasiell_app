@@ -39,6 +39,13 @@ function kuerzeTagFuerListe(name) {
 
 }
 
+// Linien-Icons aus shared/icons.svg (siehe shared/theme.css, .ic).
+const ICONS_URL = new URL("../shared/icons.svg", import.meta.url).href;
+
+function icon(name, klasse = "ic") {
+    return `<svg class="${klasse}"><use href="${ICONS_URL}#${name}"></use></svg>`;
+}
+
 function escapeHtml(text) {
 
     return String(text ?? "")
@@ -173,6 +180,7 @@ function vorschlagsNamen() {
 
 function render() {
 
+    renderUntertitel();
     renderFilterLeiste();
 
     const sichtbar = aktiverFilterName
@@ -184,6 +192,20 @@ function render() {
 
     renderAktiveListe(aktive);
     renderErledigtBereich(erledigte);
+
+}
+
+function renderUntertitel() {
+
+    const box = document.getElementById("ekUntertitel");
+
+    if (!box) {
+        return;
+    }
+
+    const offen = alleEintraege.filter(e => !e.erledigt).length;
+
+    box.textContent = `${offen} offen · abhaken verschiebt nach unten`;
 
 }
 
@@ -208,15 +230,15 @@ function renderFilterLeiste() {
     }
 
     const chip = (n, ausDemKalender) => `
-        <button class="filter-chip ${aktiverFilterName === n ? "aktiv" : ""} ${ausDemKalender ? "kalender" : ""}"
+        <button class="chip ${aktiverFilterName === n ? "aktiv" : ""}"
                 onclick="window.filterSetzen('${encodeURIComponent(n)}')"
-                title="${ausDemKalender ? "Laut Kalender bald da" : "Angepinnt"}">
-            ${ausDemKalender ? "📅" : "📌"} ${escapeHtml(n)}
+                title="${ausDemKalender ? "Laut Kalender bald da" : "Steht auf der Liste"}">
+            ${ausDemKalender ? icon("kalender", "ic ic-klein") : ""}${escapeHtml(n)}
         </button>
     `;
 
     box.innerHTML = `
-        <button class="filter-chip ${!aktiverFilterName ? "aktiv" : ""}" onclick="window.filterSetzen(null)">Alle</button>
+        <button class="chip ${!aktiverFilterName ? "aktiv" : ""}" onclick="window.filterSetzen(null)">Alle</button>
         ${inListe.map(n => chip(n, false)).join("")}
         ${ausKalender.map(n => chip(n, true)).join("")}
     `;
@@ -248,16 +270,35 @@ function renderZeileText(eintrag) {
                     onkeydown="if(event.key==='Enter'){event.preventDefault();window.elementTextSpeichern('${eintrag.id}');}"
                 >
             </div>
-            <button class="row-action" onclick="window.elementTextSpeichern('${eintrag.id}')" title="Speichern">✓</button>
+            <button class="row-action" onclick="window.elementTextSpeichern('${eintrag.id}')" title="Speichern">
+                ${icon("haken", "ic ic-klein")}
+            </button>
         `;
 
     }
 
-    const linkIcon = eintrag.link
-        ? `<a class="zeile-link" href="${escapeHtml(eintrag.link)}" target="_blank" rel="noopener" title="Link öffnen" onclick="event.stopPropagation()">🔗</a>`
-        : "";
+    return `<span class="zeile-text" onclick="window.elementBearbeitenOeffnen('${eintrag.id}')">${escapeHtml(eintrag.text)}</span>`;
 
-    return `<span class="zeile-text" onclick="window.elementBearbeitenOeffnen('${eintrag.id}')">${escapeHtml(eintrag.text)}</span>${linkIcon}`;
+}
+
+// Etiketten am Zeilenende: woher der Eintrag stammt, ob ein Link
+// hinterlegt ist und wem er zugeordnet wurde.
+function renderEtiketten(eintrag) {
+
+    const teile = [];
+
+    if (eintrag.inventarZeile !== undefined) {
+        teile.push(`<span class="etikett" title="Aus dem Inventar übernommen">${icon("inventar", "ic ic-klein")}Inventar</span>`);
+    }
+
+    if (eintrag.link) {
+        teile.push(`
+            <a class="etikett" href="${escapeHtml(eintrag.link)}" target="_blank" rel="noopener"
+               title="Link öffnen" onclick="event.stopPropagation()">${icon("link", "ic ic-klein")}Link</a>
+        `);
+    }
+
+    return teile.join("");
 
 }
 
@@ -281,14 +322,18 @@ function renderPinBereich(eintrag) {
     if (eintrag.angepinnterName) {
 
         return `
-            <span class="pin-chip" onclick="window.namePinOeffnen('${eintrag.id}')" title="${escapeHtml(eintrag.angepinnterName)}">
-                📌 ${escapeHtml(kuerzeTagFuerListe(eintrag.angepinnterName))}
-            </span>
+            <button class="etikett person" onclick="window.namePinOeffnen('${eintrag.id}')" title="${escapeHtml(eintrag.angepinnterName)}">
+                ${escapeHtml(kuerzeTagFuerListe(eintrag.angepinnterName))}
+            </button>
         `;
 
     }
 
-    return `<button class="pin-button" onclick="window.namePinOeffnen('${eintrag.id}')" title="Namen anpinnen">📌</button>`;
+    return `
+        <button class="pin-button" onclick="window.namePinOeffnen('${eintrag.id}')" title="Namen zuweisen">
+            ${icon("person", "ic ic-klein")}
+        </button>
+    `;
 
 }
 
@@ -308,9 +353,9 @@ function renderPinVorschlaege(eintrag) {
     return `
         <div class="pin-vorschlaege">
             ${namen.map(n => `
-                <button class="pin-vorschlag ${eintrag.angepinnterName === n ? "aktiv" : ""} ${anwesendeNamen.includes(n) ? "anwesend" : ""}"
+                <button class="chip ${eintrag.angepinnterName === n ? "aktiv" : ""}"
                         onclick="window.namePinWaehlen('${eintrag.id}', '${encodeURIComponent(n)}')">
-                    ${anwesendeNamen.includes(n) ? "📅 " : ""}${escapeHtml(n)}
+                    ${anwesendeNamen.includes(n) ? icon("kalender", "ic ic-klein") : ""}${escapeHtml(n)}
                 </button>
             `).join("")}
         </div>
@@ -323,7 +368,7 @@ function renderAktiveListe(aktive) {
     const box = document.getElementById("aktiveListe");
 
     if (aktive.length === 0) {
-        box.innerHTML = `<p class="hinweis-text">Noch nichts auf der Liste.</p>`;
+        box.innerHTML = `<p class="ek-leer">Noch nichts auf der Liste.</p>`;
         return;
     }
 
@@ -332,11 +377,11 @@ function renderAktiveListe(aktive) {
     // einzigen Fehlklick verschwinden (siehe Feedback). Löschen geht erst
     // nach dem Abhaken, per "Alle löschen" unten (mit Bestätigung).
     box.innerHTML = aktive.map(e => `
-        <div class="einkaufs-zeile" data-id="${e.id}">
-            <div class="zeile-griff" title="Zum Verschieben ziehen">⠿</div>
+        <div class="einkaufs-zeile karte-zeile" data-id="${e.id}">
+            <div class="zeile-griff" title="Zum Verschieben ziehen">${icon("griff", "ic ic-klein")}</div>
             <input type="checkbox" onchange="window.erledigtGeaendert('${e.id}', this.checked)">
             ${renderZeileText(e)}
-            <div class="zeile-pin">${renderPinBereich(e)}</div>
+            <div class="zeile-pin">${renderEtiketten(e)}${renderPinBereich(e)}</div>
             ${renderPinVorschlaege(e)}
         </div>
     `).join("");
@@ -354,16 +399,19 @@ function renderErledigtBereich(erledigte) {
 
     box.innerHTML = `
         <div class="erledigt-kopf">
-            <h2>Erledigt</h2>
-            <button class="loeschen-alle-button" onclick="window.erledigteLoeschen()">Alle löschen</button>
+            <h2 class="rubrik">Erledigt · ${erledigte.length}</h2>
+            <button class="text-link" onclick="window.erledigteLoeschen()">Alle löschen</button>
         </div>
-        <div class="einkaufs-liste">
+        <div class="einkaufs-liste karte">
             ${erledigte.map(e => `
-                <div class="einkaufs-zeile erledigt">
+                <div class="einkaufs-zeile karte-zeile erledigt">
                     <div class="zeile-griff-platzhalter"></div>
                     <input type="checkbox" checked onchange="window.erledigtGeaendert('${e.id}', this.checked)">
                     ${renderZeileText(e)}
-                    <div class="zeile-pin">${e.angepinnterName ? `<span class="pin-chip" title="${escapeHtml(e.angepinnterName)}">📌 ${escapeHtml(kuerzeTagFuerListe(e.angepinnterName))}</span>` : ""}</div>
+                    <div class="zeile-pin">
+                        ${renderEtiketten(e)}
+                        ${e.angepinnterName ? `<span class="etikett person" title="${escapeHtml(e.angepinnterName)}">${escapeHtml(kuerzeTagFuerListe(e.angepinnterName))}</span>` : ""}
+                    </div>
                     <button class="row-action" onclick="window.elementLoeschen('${e.id}')" title="Entfernen">✕</button>
                 </div>
             `).join("")}
@@ -428,7 +476,7 @@ function istAlsFehlendMarkiert(erfassungstyp, info) {
 async function inventarFehlendesHolen() {
 
     const button = document.getElementById("inventarHolenButton");
-    const urspruenglicherText = button.textContent;
+    const urspruenglicherInhalt = button.innerHTML;
 
     button.disabled = true;
     button.textContent = "Lädt …";
@@ -490,7 +538,7 @@ async function inventarFehlendesHolen() {
     } finally {
 
         button.disabled = false;
-        button.textContent = urspruenglicherText;
+        button.innerHTML = urspruenglicherInhalt;
 
     }
 
