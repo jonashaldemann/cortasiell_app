@@ -152,7 +152,7 @@ function statusAnzeigen(zustand) {
     }
 
     box.textContent = zustandText(zustand);
-    box.classList.toggle("warnung", zustand === "fehler" || zustand === "offline");
+    box.classList.toggle("warnung", ["fehler", "offline", "format", "leer", "anmeldung"].includes(zustand));
 
 }
 

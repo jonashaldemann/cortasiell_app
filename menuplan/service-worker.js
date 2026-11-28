@@ -1,4 +1,4 @@
-const CACHE_NAME = "cortasiell-menuplan-v6";
+const CACHE_NAME = "cortasiell-menuplan-v7";
 
 const FILES_TO_CACHE = [
     "./",

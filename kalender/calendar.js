@@ -250,7 +250,7 @@ function statusAnzeigen(zustand) {
     const text = zustandText(zustand);
 
     statusEl.textContent = text;
-    statusEl.classList.toggle("warnung", zustand === "fehler" || zustand === "offline");
+    statusEl.classList.toggle("warnung", ["fehler", "offline", "format", "leer", "anmeldung"].includes(zustand));
 
 }
 

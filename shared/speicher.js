@@ -407,12 +407,26 @@ async function dateiLesen(dateiname) {
         return null;
     }
 
+    let inhalt;
+
     try {
-        return JSON.parse(text);
+        inhalt = JSON.parse(text);
     } catch (fehler) {
         letzterLesestatus = `GET ${antwort.status}, kein JSON: ${text.slice(0, 60).replace(/\s+/g, " ")}`;
         throw new Error("KEIN_JSON");
     }
+
+    // Die App erwartet eine Liste. Ein Objekt mit IDs als Schlüsseln ist
+    // der rohe Firestore-Export (_export/), nicht die umgewandelte Datei
+    // (_nextcloud/). Das darf nicht als "leer" durchgehen - sonst wird
+    // beim nächsten Speichern die Datei mit einer fast leeren Liste
+    // überschrieben.
+    if (!Array.isArray(inhalt)) {
+        letzterLesestatus = `GET ${antwort.status}, ${text.length} Zeichen, aber keine Liste (beginnt mit "${text.trim().charAt(0)}")`;
+        throw new Error("FORMAT");
+    }
+
+    return inhalt;
 
 }
 
@@ -647,7 +661,7 @@ export function liste(dateiname) {
         } catch (fehler) {
 
             console.warn(`"${datei}" konnte nicht abgeglichen werden:`, fehler);
-            zustand = fehler.message === "ANMELDUNG" ? "anmeldung" : "fehler";
+            zustand = { ANMELDUNG: "anmeldung", FORMAT: "format" }[fehler.message] || "fehler";
 
         }
 
@@ -768,7 +782,7 @@ export function zustandText(zustand) {
     }
 
     // Bei allem ausser "alles in Ordnung" die Serverantwort mit anzeigen.
-    const anhang = (zustand === "leer" || zustand === "fehler") && letzterLesestatus
+    const anhang = ["leer", "fehler", "format"].includes(zustand) && letzterLesestatus
         ? ` · ${letzterLesestatus}`
         : "";
 
@@ -784,6 +798,7 @@ function grundText(zustand) {
         offline: "Offline – zeigt den zuletzt geladenen Stand",
         anmeldung: "Passwort stimmt nicht – unter ⚙ neu eingeben",
         leer: "Keine Daten gefunden",
+        format: "Datei hat das falsche Format – bitte die Dateien aus _nextcloud/ hochladen, nicht aus _export/",
         fehler: "Nicht erreichbar – zeigt den zuletzt geladenen Stand"
     }[zustand] || "";
 
