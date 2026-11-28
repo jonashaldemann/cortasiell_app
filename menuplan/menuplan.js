@@ -1,15 +1,6 @@
-import { db } from "./firebase-config.js";
-import {
-    collection,
-    doc,
-    documentId,
-    endAt,
-    onSnapshot,
-    orderBy,
-    query,
-    setDoc,
-    startAt
-} from "https://www.gstatic.com/firebasejs/10.13.2/firebase-firestore.js";
+import { liste } from "../shared/speicher.js";
+import "../shared/zugang.js"; // Anmeldedialog, hängt sich selbst ein
+import { bekannteNamenAbonnieren, personenProTag } from "../shared/namen.js";
 
 const WOCHENTAGE = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const STICKY_NAME_KEY = "cortasiell_menuplan_zustaendigkeit";
@@ -23,8 +14,18 @@ const INVENTAR_APPS_SCRIPT_URL =
 
 const heute = new Date();
 
-let tageDaten = {}; // aus dem Kalender: "YYYY-MM-DD" -> { personen, aktivitaet }
+// Wer wann da ist, kommt aus denselben Kalender-Ereignissen wie im
+// Kalender selbst - die Namen werden aus den Titeln erkannt
+// (shared/namen.js), nicht mehr separat gespeichert.
+let anwesende = new Map(); // "YYYY-MM-DD" -> string[]
 let menuplanDaten = {}; // "YYYY-MM-DD" -> { kuechenchef, zmorge, zmittag, znacht }
+
+let ereignisse = [];
+let gelernteNamen = [];
+let menuplanSammlung = null;
+let einkaufsSammlung = null;
+let fensterVonId = "";
+let fensterBisId = "";
 
 // Verhindert, dass ein Realtime-Update mitten im Tippen (oder beim
 // Wechsel zwischen zwei Textfeldern) das ganze Raster neu aufbaut und
@@ -67,39 +68,43 @@ function init() {
     const bis = new Date(von);
     bis.setDate(von.getDate() + 27); // "nächste vier Wochen"
 
-    const vonId = datumZuId(von);
-    const bisId = datumZuId(bis);
+    fensterVonId = datumZuId(von);
+    fensterBisId = datumZuId(bis);
 
-    onSnapshot(
-        query(collection(db, "tage"), orderBy(documentId()), startAt(vonId), endAt(bisId)),
-        snapshot => {
+    const ereignisSammlung = liste("ereignisse");
 
-            tageDaten = {};
-            snapshot.forEach(d => { tageDaten[d.id] = d.data(); });
-            render();
+    ereignisSammlung.beiAenderung(eintraege => {
+        ereignisse = eintraege;
+        anwesendeNeuBerechnen();
+        render();
+    });
 
-        },
-        error => {
-            console.error("Kalenderdaten konnten nicht geladen werden:", error);
-            document.getElementById("tageListe").innerHTML =
-                `<p class="hinweis-text">⚠️ Kalenderdaten konnten nicht geladen werden.</p>`;
-        }
-    );
+    bekannteNamenAbonnieren(namen => {
+        gelernteNamen = namen;
+        anwesendeNeuBerechnen();
+        render();
+    });
 
-    onSnapshot(
-        query(collection(db, "menuplan"), orderBy(documentId()), startAt(vonId), endAt(bisId)),
-        snapshot => {
+    menuplanSammlung = liste("menuplan");
 
-            menuplanDaten = {};
-            snapshot.forEach(d => { menuplanDaten[d.id] = d.data(); });
-            render();
+    menuplanSammlung.beiAenderung(eintraege => {
+        menuplanDaten = Object.fromEntries(eintraege.map(e => [e.id, e]));
+        render();
+    });
 
-        }
-    );
+    einkaufsSammlung = liste("einkaufsliste");
+
+    ereignisSammlung.start();
+    menuplanSammlung.start();
+    einkaufsSammlung.start();
 
     const nameFeld = document.getElementById("schnellNameFeld");
     nameFeld.value = localStorage.getItem(STICKY_NAME_KEY) || "";
 
+}
+
+function anwesendeNeuBerechnen() {
+    anwesende = personenProTag(ereignisse, gelernteNamen, fensterVonId, fensterBisId);
 }
 
 function feldFokus(fokussiert) {
@@ -127,9 +132,7 @@ function render() {
 
     const box = document.getElementById("tageListe");
 
-    const tageIds = Object.keys(tageDaten)
-        .filter(id => (tageDaten[id]?.personen || []).length > 0)
-        .sort();
+    const tageIds = [...anwesende.keys()].sort();
 
     if (tageIds.length === 0) {
         box.innerHTML = `<p class="hinweis-text">Keine Tage mit eingetragenen Personen in den nächsten vier Wochen.</p>`;
@@ -142,7 +145,7 @@ function render() {
 
 function renderSpalte(tagId) {
 
-    const personen = tageDaten[tagId]?.personen || [];
+    const personen = anwesende.get(tagId) || [];
     const eintrag = menuplanDaten[tagId] || {};
     const chef = eintrag.kuechenchef || "";
 
@@ -185,17 +188,17 @@ function renderSpalte(tagId) {
 
 }
 
-async function kuechenchefSetzen(tagId, name) {
+function kuechenchefSetzen(tagId, name) {
 
     const bisheriger = menuplanDaten[tagId]?.kuechenchef || "";
     const neuerChef = bisheriger === name ? "" : name;
 
-    await setDoc(doc(db, "menuplan", tagId), { kuechenchef: neuerChef }, { merge: true });
+    menuplanSammlung.aendern(tagId, { kuechenchef: neuerChef });
 
 }
 
-async function menuFeldSpeichern(tagId, feld, wert) {
-    await setDoc(doc(db, "menuplan", tagId), { [feld]: wert }, { merge: true });
+function menuFeldSpeichern(tagId, feld, wert) {
+    menuplanSammlung.aendern(tagId, { [feld]: wert });
 }
 
 function schnellNameGeaendert() {
@@ -203,7 +206,7 @@ function schnellNameGeaendert() {
     localStorage.setItem(STICKY_NAME_KEY, name);
 }
 
-async function schnellHinzufuegen() {
+function schnellHinzufuegen() {
 
     const itemFeld = document.getElementById("schnellItemFeld");
     const nameFeld = document.getElementById("schnellNameFeld");
@@ -216,13 +219,9 @@ async function schnellHinzufuegen() {
     const name = nameFeld.value.trim();
     localStorage.setItem(STICKY_NAME_KEY, name);
 
-    const neueId = doc(collection(db, "einkaufsliste")).id;
-
-    // reihenfolge als Zeitstempel statt fortlaufender Zahl, damit hier
-    // nicht extra die ganze Einkaufsliste geladen werden muss, nur um die
-    // aktuell höchste Zahl zu kennen – ans Ende gehört der neue Eintrag
-    // so oder so.
-    await setDoc(doc(db, "einkaufsliste", neueId), {
+    // reihenfolge als Zeitstempel statt fortlaufender Zahl – ans Ende
+    // gehört der neue Eintrag so oder so.
+    einkaufsSammlung.setzen({
         text,
         erledigt: false,
         reihenfolge: Date.now(),

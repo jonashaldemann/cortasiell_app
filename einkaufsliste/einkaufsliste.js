@@ -1,16 +1,7 @@
-import { db } from "./firebase-config.js";
-import {
-    collection,
-    deleteField,
-    doc,
-    onSnapshot,
-    orderBy,
-    query,
-    setDoc,
-    deleteDoc,
-    writeBatch
-} from "https://www.gstatic.com/firebasejs/10.13.2/firebase-firestore.js";
+import { liste, zustandText } from "../shared/speicher.js";
+import "../shared/zugang.js"; // Anmeldedialog, hängt sich selbst ein
 import { verschiebbarMachen } from "../shared/drag-reorder.js";
+import { bekannteNamenAbonnieren, namenAusText } from "../shared/namen.js";
 
 // Gleiches Apps-Script-Deployment wie Inventar/Menüplan (siehe
 // inventar/app.js) - der normale doGet() ohne aktion-Parameter liefert die
@@ -20,6 +11,15 @@ const INVENTAR_APPS_SCRIPT_URL =
     "https://script.google.com/macros/s/AKfycbyVwnfs4p18AwLoe6nPTRh6Du6nZTD8B7PnPYpmR2etwV8bAZz4csgj0P7cglCt99Rtyw/exec";
 
 let alleEintraege = []; // [{ id, text, erledigt, reihenfolge, angepinnterName, inventarZeile }]
+
+// Wer laut Kalender in den naechsten Tagen da ist: dieselbe Datei wie im
+// Kalender (ereignisse.json), die Namen werden hier genauso aus den
+// Titeln erkannt wie dort (shared/namen.js). So kann man einen Einkauf
+// direkt einer Person zuordnen, die bald kommt, ohne den Namen zu tippen.
+let anwesendeNamen = [];
+let gelernteNamen = [];
+let einkaufsSammlung = null;
+const VORSCHAU_TAGE = 21;
 let bearbeiteterNamePinId = null;
 let bearbeitetesTextId = null;
 let aktiverFilterName = null;
@@ -61,27 +61,113 @@ function init() {
         onDrop: einkaufslisteReihenfolgeGespeichert
     });
 
-    onSnapshot(query(collection(db, "einkaufsliste"), orderBy("reihenfolge")), snapshot => {
+    abonniereAnwesende();
 
-        alleEintraege = snapshot.docs.map(d => ({ id: d.id, ...d.data() }));
+    bekannteNamenAbonnieren(namen => {
+        gelernteNamen = namen;
+        anwesendeNeuBerechnen();
+        render();
+    });
 
-        // Ein Snapshot-Update, das genau während einer Ziehgeste eintrifft,
-        // würde die Liste per innerHTML ersetzen und damit den Knoten unter
-        // dem Zeiger zerstören - deshalb während des Verschiebens zurück-
-        // stellen; sobald es endet, kommt ohnehin ein weiteres Update.
+    einkaufsSammlung = liste("einkaufsliste");
+
+    einkaufsSammlung.beiAenderung((eintraege, zustand) => {
+
+        alleEintraege = [...eintraege].sort((a, b) => (a.reihenfolge ?? 0) - (b.reihenfolge ?? 0));
+        statusAnzeigen(zustand);
+
+        // Ein Abgleich, der genau während einer Ziehgeste eintrifft, würde
+        // die Liste per innerHTML ersetzen und damit den Knoten unter dem
+        // Zeiger zerstören - deshalb während des Verschiebens zurück-
+        // stellen; danach wird ohnehin neu gezeichnet.
         if (!einkaufslisteDrag.istAktiv()) {
             render();
         }
 
-    }, error => {
-
-        console.error("Einkaufsliste konnte nicht geladen werden:", error);
-        document.getElementById("aktiveListe").innerHTML =
-            `<p class="hinweis-text">⚠️ Einkaufsliste konnte nicht geladen werden.</p>`;
-
     });
 
+    einkaufsSammlung.start();
+
     handyBreiteMedia.addEventListener("change", render);
+
+}
+
+let ereignisse = [];
+
+function abonniereAnwesende() {
+
+    const ereignisSammlung = liste("ereignisse");
+
+    ereignisSammlung.beiAenderung(eintraege => {
+        ereignisse = eintraege;
+        anwesendeNeuBerechnen();
+        render();
+    });
+
+    ereignisSammlung.start();
+
+}
+
+// Wer in den naechsten VORSCHAU_TAGE Tagen in einem Ereignistitel
+// vorkommt - in der Reihenfolge, in der die Leute eintreffen.
+function anwesendeNeuBerechnen() {
+
+    const pad = n => String(n).padStart(2, "0");
+    const alsId = d => d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate());
+
+    const heute = new Date();
+    heute.setHours(0, 0, 0, 0);
+
+    const bis = new Date(heute);
+    bis.setDate(bis.getDate() + VORSCHAU_TAGE);
+
+    const vonId = alsId(heute);
+    const bisId = alsId(bis);
+
+    const treffer = ereignisse
+        .filter(e => String(e.bisDatum || e.vonDatum) >= vonId && String(e.vonDatum) <= bisId)
+        .filter(e => !e.projektId)
+        .sort((a, b) => String(a.vonDatum).localeCompare(String(b.vonDatum)));
+
+    const gesehen = [];
+
+    treffer.forEach(e => {
+        namenAusText(e.titel, gelernteNamen).forEach(name => {
+            if (!gesehen.includes(name)) {
+                gesehen.push(name);
+            }
+        });
+    });
+
+    anwesendeNamen = gesehen;
+
+}
+
+function statusAnzeigen(zustand) {
+
+    const box = document.getElementById("ekStatus");
+
+    if (!box) {
+        return;
+    }
+
+    box.textContent = zustandText(zustand);
+    box.classList.toggle("warnung", zustand === "fehler" || zustand === "offline");
+
+}
+
+// Namen fuer den Namens-Picker: zuerst die, die laut Kalender bald da
+// sind, danach alle weiteren bekannten.
+function vorschlagsNamen() {
+
+    const weitere = [...new Set([
+        ...gelernteNamen,
+        ...alleEintraege.map(e => e.angepinnterName).filter(Boolean)
+    ])]
+        .filter(n => !anwesendeNamen.includes(n))
+        .sort((a, b) => a.localeCompare(b, "de"));
+
+    return [...anwesendeNamen, ...weitere];
 
 }
 
@@ -108,26 +194,37 @@ function renderFilterLeiste() {
         return;
     }
 
-    const namen = [...new Set(alleEintraege.map(e => e.angepinnterName).filter(Boolean))].sort();
+    const inListe = [...new Set(alleEintraege.map(e => e.angepinnterName).filter(Boolean))]
+        .sort((a, b) => a.localeCompare(b, "de"));
 
-    if (namen.length === 0) {
+    // Wer bald da ist, aber noch nichts auf der Liste hat, erscheint
+    // trotzdem als Chip: antippen, Artikel eintippen - er wird dann
+    // automatisch dieser Person zugeordnet.
+    const ausKalender = anwesendeNamen.filter(n => !inListe.includes(n));
+
+    if (inListe.length === 0 && ausKalender.length === 0) {
         box.innerHTML = "";
         return;
     }
 
+    const chip = (n, ausDemKalender) => `
+        <button class="filter-chip ${aktiverFilterName === n ? "aktiv" : ""} ${ausDemKalender ? "kalender" : ""}"
+                onclick="window.filterSetzen('${encodeURIComponent(n)}')"
+                title="${ausDemKalender ? "Laut Kalender bald da" : "Angepinnt"}">
+            ${ausDemKalender ? "📅" : "📌"} ${escapeHtml(n)}
+        </button>
+    `;
+
     box.innerHTML = `
         <button class="filter-chip ${!aktiverFilterName ? "aktiv" : ""}" onclick="window.filterSetzen(null)">Alle</button>
-        ${namen.map(n => `
-            <button class="filter-chip ${aktiverFilterName === n ? "aktiv" : ""}" onclick="window.filterSetzen('${escapeHtml(n)}')">
-                📌 ${escapeHtml(n)}
-            </button>
-        `).join("")}
+        ${inListe.map(n => chip(n, false)).join("")}
+        ${ausKalender.map(n => chip(n, true)).join("")}
     `;
 
 }
 
 function filterSetzen(name) {
-    aktiverFilterName = name;
+    aktiverFilterName = name === null ? null : decodeURIComponent(name);
     render();
 }
 
@@ -195,6 +292,32 @@ function renderPinBereich(eintrag) {
 
 }
 
+// Vorschlagsknoepfe unter der Zeile, solange der Name bearbeitet wird.
+function renderPinVorschlaege(eintrag) {
+
+    if (bearbeiteterNamePinId !== eintrag.id) {
+        return "";
+    }
+
+    const namen = vorschlagsNamen();
+
+    if (namen.length === 0) {
+        return "";
+    }
+
+    return `
+        <div class="pin-vorschlaege">
+            ${namen.map(n => `
+                <button class="pin-vorschlag ${eintrag.angepinnterName === n ? "aktiv" : ""} ${anwesendeNamen.includes(n) ? "anwesend" : ""}"
+                        onclick="window.namePinWaehlen('${eintrag.id}', '${encodeURIComponent(n)}')">
+                    ${anwesendeNamen.includes(n) ? "📅 " : ""}${escapeHtml(n)}
+                </button>
+            `).join("")}
+        </div>
+    `;
+
+}
+
 function renderAktiveListe(aktive) {
 
     const box = document.getElementById("aktiveListe");
@@ -214,6 +337,7 @@ function renderAktiveListe(aktive) {
             <input type="checkbox" onchange="window.erledigtGeaendert('${e.id}', this.checked)">
             ${renderZeileText(e)}
             <div class="zeile-pin">${renderPinBereich(e)}</div>
+            ${renderPinVorschlaege(e)}
         </div>
     `).join("");
 
@@ -258,7 +382,6 @@ async function elementHinzufuegen() {
     }
 
     const maxReihenfolge = alleEintraege.reduce((max, e) => Math.max(max, e.reihenfolge ?? 0), -1);
-    const neueId = doc(collection(db, "einkaufsliste")).id;
 
     const daten = {
         text,
@@ -273,7 +396,7 @@ async function elementHinzufuegen() {
         daten.angepinnterName = aktiverFilterName;
     }
 
-    await setDoc(doc(db, "einkaufsliste", neueId), daten);
+    einkaufsSammlung.setzen(daten);
 
     feld.value = "";
     feld.focus();
@@ -339,11 +462,8 @@ async function inventarFehlendesHolen() {
         }
 
         let naechsteReihenfolge = alleEintraege.reduce((max, e) => Math.max(max, e.reihenfolge ?? 0), -1) + 1;
-        const batch = writeBatch(db);
 
-        neueEintraege.forEach(zeile => {
-
-            const neueId = doc(collection(db, "einkaufsliste")).id;
+        einkaufsSammlung.setzenMehrere(neueEintraege.map(zeile => {
 
             const daten = {
                 text: zeile.produkt,
@@ -356,11 +476,9 @@ async function inventarFehlendesHolen() {
                 daten.angepinnterName = aktiverFilterName;
             }
 
-            batch.set(doc(db, "einkaufsliste", neueId), daten);
+            return daten;
 
-        });
-
-        await batch.commit();
+        }));
 
         alert(`${neueEintraege.length} fehlende Produkt(e) aus dem Inventar hinzugefügt.`);
 
@@ -378,12 +496,12 @@ async function inventarFehlendesHolen() {
 
 }
 
-async function erledigtGeaendert(id, erledigt) {
-    await setDoc(doc(db, "einkaufsliste", id), { erledigt }, { merge: true });
+function erledigtGeaendert(id, erledigt) {
+    einkaufsSammlung.aendern(id, { erledigt });
 }
 
-async function elementLoeschen(id) {
-    await deleteDoc(doc(db, "einkaufsliste", id));
+function elementLoeschen(id) {
+    einkaufsSammlung.loeschen(id);
 }
 
 async function erledigteLoeschen() {
@@ -398,9 +516,7 @@ async function erledigteLoeschen() {
         return;
     }
 
-    const batch = writeBatch(db);
-    erledigte.forEach(e => batch.delete(doc(db, "einkaufsliste", e.id)));
-    await batch.commit();
+    einkaufsSammlung.loeschenMehrere(erledigte.map(e => e.id));
 
 }
 
@@ -419,7 +535,7 @@ async function elementTextSpeichern(id) {
     const link = linkFeld ? linkFeld.value.trim() : "";
 
     if (text) {
-        await setDoc(doc(db, "einkaufsliste", id), { text, link: link || deleteField() }, { merge: true });
+        einkaufsSammlung.aendern(id, { text, link: link || undefined });
     }
 
     bearbeitetesTextId = null;
@@ -433,16 +549,25 @@ function namePinOeffnen(id) {
     document.querySelector(".pin-feld")?.focus();
 }
 
+async function namePinWaehlen(id, kodierterName) {
+
+    const name = decodeURIComponent(kodierterName);
+    const eintrag = alleEintraege.find(e => e.id === id);
+    const schonGesetzt = eintrag?.angepinnterName === name;
+
+    einkaufsSammlung.aendern(id, { angepinnterName: schonGesetzt ? undefined : name });
+
+    bearbeiteterNamePinId = null;
+    render();
+
+}
+
 async function namePinSpeichern(id) {
 
     const feld = document.querySelector(".pin-feld");
     const name = feld ? feld.value.trim() : "";
 
-    await setDoc(
-        doc(db, "einkaufsliste", id),
-        { angepinnterName: name || deleteField() },
-        { merge: true }
-    );
+    einkaufsSammlung.aendern(id, { angepinnterName: name || undefined });
 
     bearbeiteterNamePinId = null;
     render();
@@ -451,13 +576,16 @@ async function namePinSpeichern(id) {
 
 // Verschieben per Griff - siehe shared/drag-reorder.js (Pointer Events statt
 // nativer HTML5-Drag&Drop-API, damit es auch auf dem Handy funktioniert).
-async function einkaufslisteReihenfolgeGespeichert(neueReihenfolge) {
+function einkaufslisteReihenfolgeGespeichert(neueReihenfolge) {
 
-    const batch = writeBatch(db);
-    neueReihenfolge.forEach((id, i) => {
-        batch.set(doc(db, "einkaufsliste", id), { reihenfolge: i }, { merge: true });
-    });
-    await batch.commit();
+    einkaufsSammlung.setzenMehrere(
+        neueReihenfolge
+            .map((id, i) => {
+                const vorhanden = alleEintraege.find(e => e.id === id);
+                return vorhanden ? { ...vorhanden, reihenfolge: i } : null;
+            })
+            .filter(Boolean)
+    );
 
 }
 
@@ -483,6 +611,7 @@ window.elementTextSpeichern = elementTextSpeichern;
 window.filterSetzen = filterSetzen;
 window.namePinOeffnen = namePinOeffnen;
 window.namePinSpeichern = namePinSpeichern;
+window.namePinWaehlen = namePinWaehlen;
 
 init();
 

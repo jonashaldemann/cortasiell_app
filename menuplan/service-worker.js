@@ -1,11 +1,13 @@
-const CACHE_NAME = "cortasiell-menuplan-v3";
+const CACHE_NAME = "cortasiell-menuplan-v5";
 
 const FILES_TO_CACHE = [
     "./",
     "./index.html",
     "./style.css",
     "./menuplan.js",
-    "./firebase-config.js",
+    "../shared/speicher.js",
+    "../shared/zugang.js",
+    "../shared/namen.js",
     "./manifest.json",
     "./icons/icon-192.png",
     "./icons/icon-512.png",

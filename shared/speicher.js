@@ -1,0 +1,735 @@
+// ============================================================
+// Datenspeicher der Cortasiell-App: JSON-Dateien auf Nextcloud.
+//
+// Ersetzt Firebase/Firestore. Alle Daten liegen in einem einzigen,
+// offen freigegebenen Nextcloud-Ordner (cortasiell_app/) als flache
+// JSON-Dateien – eine pro Bereich. Damit landen sie über den
+// Nextcloud-Client auch im TimeMachine-Backup und lassen sich zur Not
+// mit jedem Texteditor reparieren.
+//
+// Aufbau (bewusst gleich wie in der buero-app, siehe dort
+// shared/common.js und pendenzen/app.js):
+//
+// - Der Browser spricht nicht direkt mit Nextcloud, sondern mit einem
+//   kleinen Proxy, der die fehlenden CORS-Header ergänzt. In der
+//   Produktion ist das der bestehende Cloudflare-Worker, lokal der
+//   Proxy aus werkzeuge/lokaler-proxy.py.
+// - Anmeldung an einem gemeinsamen Nextcloud-Benutzer ("gast"), der
+//   nur den Datenordner sieht. Das Passwort wird einmal pro Gerät
+//   eingegeben und steht nie im Code - so liegt nichts Geheimes im
+//   öffentlichen Repo, und ein Passwortwechsel in Nextcloud sperrt
+//   sofort alle aus.
+// - Gleichzeitiges Bearbeiten: vor jedem Schreiben wird der Serverstand
+//   geholt und pro Eintrag (per id) gemergt, der neuere updatedAt
+//   gewinnt. Gelöscht wird per Grabstein (_geloescht: true), nicht durch
+//   Entfernen – sonst würde ein Gerät mit altem Stand den Eintrag beim
+//   nächsten Abgleich wieder zurückschreiben.
+// - Ohne eingetragenen Token läuft alles im DEMOMODUS gegen
+//   demo/seed.json und den localStorage dieses Browsers.
+//
+// Was damit wegfällt: Firestore-Regeln, die Firebase-Konsole und der
+// ganze Echtzeit-Apparat. Was man dafür in Kauf nimmt: Änderungen
+// anderer erscheinen nicht sofort, sondern beim nächsten Abgleich
+// (siehe ABGLEICH_INTERVALL).
+// ============================================================
+
+// Zwei Wege führen zu denselben Daten - umschaltbar mit ZUGANGSART:
+//
+// "freigabe"  Ein Freigabelink auf den Datenordner, mit Passwort. Der
+//             Token darf im Code stehen (er allein nützt nichts), das
+//             Passwort wird einmal pro Gerät eingegeben. Braucht keine
+//             Admin-Rechte und kennt keine Zwei-Faktor-Anmeldung -
+//             Freigabelinks sind davon nicht betroffen.
+//
+// "benutzer"  Anmeldung an einem gemeinsamen Nextcloud-Konto (z.B.
+//             "gast"), dem der Ordner freigegeben ist. Erlaubt ein
+//             Speicherkontingent, verlangt aber ein Konto ohne
+//             Zwei-Faktor-Anmeldung: ist sie für das Konto aktiv,
+//             sperrt Nextcloud das Kontopasswort für WebDAV und es
+//             braucht ein App-Passwort.
+//
+// In beiden Fällen gilt: das Passwort steht NICHT im Code, sondern nur
+// im localStorage des jeweiligen Geräts (siehe shared/zugang.js). Damit
+// liegt nichts Geheimes im öffentlichen Repo, und der Zugang lässt sich
+// jederzeit widerrufen, indem das Passwort geändert wird.
+//
+// Warum hier "freigabe" steht: Diese Nextcloud läuft als Managed
+// Nextcloud bei hosting.de. Dort gibt es keinen Nextcloud-Admin und
+// kein occ, und die Zwei-Faktor-Anmeldung ist global erzwungen, ohne
+// Ausnahme für einzelne Benutzer oder Gruppen - das bleibt bewusst so.
+// Ein gemeinsames Konto wie "gast" wäre damit unbrauchbar, weil
+// Nextcloud bei aktiver 2FA das Kontopasswort für WebDAV sperrt.
+// Freigabelinks sind von der 2FA nicht betroffen. "benutzer" bleibt
+// trotzdem im Code, falls die App je auf einer anderen Nextcloud läuft.
+const ZUGANGSART = "freigabe";
+
+const FREIGABE_TOKEN = "https://231121p3noy7vr3b2no.nextcloud.hosting.zone/s/CfygGyPDgptWnB9"; // Teil nach /s/ im Freigabelink
+const BENUTZER = "gast";   // nur bei ZUGANGSART "benutzer"
+const DATEN_ORDNER = "cortasiell_app";
+
+const PROXY_PRODUKTIV = "https://zeit-proxy.haldejonas.workers.dev";
+const PROXY_PORT = 8787; // siehe werkzeuge/lokaler-proxy.py
+
+const CACHE_PRAEFIX = "cortasiell_cache_";
+const DEMO_PRAEFIX = "cortasiell_demo_";
+const ZUGANG_SCHLUESSEL = "cortasiell_zugang";
+
+const ABGLEICH_INTERVALL = 30000; // ms, nur solange der Tab sichtbar ist
+const GRABSTEIN_TAGE = 30;
+
+const DEMO_SEED_URL = new URL("../demo/seed.json", import.meta.url).href;
+
+// ------------------------------------------------------------
+// Zugang
+// ------------------------------------------------------------
+
+// Entwicklung heisst: localhost - oder eine Adresse im Heimnetz, damit
+// sich die App auch vom Telefon aus gegen den Rechner testen laesst.
+export function istLokal() {
+
+    const h = location.hostname;
+
+    return h === "localhost"
+        || h === "127.0.0.1"
+        || /^192\.168\./.test(h)
+        || /^10\./.test(h)
+        || /^172\.(1[6-9]|2\d|3[01])\./.test(h);
+
+}
+
+function proxyBasis() {
+    return istLokal() ? `http://${location.hostname}:${PROXY_PORT}` : PROXY_PRODUKTIV;
+}
+
+// Einmal angemeldet, gilt der Zugang für alle Module: localStorage gilt
+// pro Herkunft, nicht pro Unterordner.
+export function istFreigabe() {
+    return ZUGANGSART === "freigabe";
+}
+
+// Nimmt den Token auch dann an, wenn der ganze Freigabelink eingefügt
+// wurde, und entfernt Leerzeichen oder Zeilenumbrüche aus dem Kopieren -
+// die machten den Aufruf sonst ungültig ("URL can't contain control
+// characters") und endeten in einem nichtssagenden Status 502.
+function tokenBereinigen(roh) {
+
+    const text = String(roh || "").trim();
+    const nachSchraegstrich = text.split("/s/").pop();
+
+    return nachSchraegstrich.split(/[?#\s]/)[0].replace(/\/+$/, "");
+
+}
+
+// Bei einer Freigabe ist der Token der Benutzername - so erwartet es
+// Nextcloud bei Basic Auth auf public.php/dav.
+export function benutzername() {
+    return istFreigabe() ? tokenBereinigen(FREIGABE_TOKEN) : (gespeicherterZugang().benutzer || BENUTZER);
+}
+
+// Pfad zum Datenordner bzw. zu einer Datei darin.
+function datenPfad(benutzer, dateiname = "") {
+
+    return istFreigabe()
+        ? `public.php/dav/files/${benutzer}/${dateiname}`
+        : `remote.php/dav/files/${benutzer}/${DATEN_ORDNER}/${dateiname}`;
+
+}
+
+function gespeicherterZugang() {
+
+    try {
+        return JSON.parse(localStorage.getItem(ZUGANG_SCHLUESSEL) || "{}");
+    } catch (fehler) {
+        return {};
+    }
+
+}
+
+export function zugangSpeichern(benutzer, passwort) {
+
+    cachesLeeren();
+
+    localStorage.setItem(ZUGANG_SCHLUESSEL, JSON.stringify({
+        benutzer: String(benutzer || BENUTZER).trim() || BENUTZER,
+        passwort: String(passwort || "")
+    }));
+
+}
+
+export function zugangLoeschen() {
+    cachesLeeren();
+    localStorage.removeItem(ZUGANG_SCHLUESSEL);
+}
+
+// Beim Wechsel zwischen Demo- und Echtbetrieb (in beide Richtungen) muss
+// der Zwischenspeicher weg. Sonst gälten die Beispieldaten beim ersten
+// Abgleich als "nur lokal bekannte Einträge" - und der Abgleich würde
+// sie pflichtbewusst in die echte Nextcloud hochladen.
+function cachesLeeren() {
+
+    Object.keys(localStorage)
+        .filter(schluessel => schluessel.startsWith(CACHE_PRAEFIX))
+        .forEach(schluessel => localStorage.removeItem(schluessel));
+
+}
+
+// Ohne hinterlegtes Passwort läuft alles gegen die Beispieldaten - so
+// lässt sich jedes Modul ansehen, ohne angemeldet zu sein.
+export function istDemo() {
+    return !gespeicherterZugang().passwort;
+}
+
+// ------------------------------------------------------------
+// Demomodus
+// ------------------------------------------------------------
+
+let demoSeed = null;
+
+async function demoSeedLaden() {
+
+    if (!demoSeed) {
+
+        demoSeed = fetch(DEMO_SEED_URL, { cache: "no-cache" })
+            .then(r => (r.ok ? r.json() : {}))
+            .then(relativeDatenAufloesen)
+            .catch(fehler => {
+                console.warn("Demodaten konnten nicht geladen werden:", fehler);
+                return {};
+            });
+
+    }
+
+    return demoSeed;
+
+}
+
+// Damit die Demodaten nicht veralten, stehen Datumsangaben im Seed
+// relativ zu heute: "@0" ist heute, "@+3" in drei Tagen, "@-2" vorgestern.
+function relativeDatenAufloesen(wert) {
+
+    if (typeof wert === "string") {
+
+        const treffer = /^@([+-]?\d+)$/.exec(wert);
+
+        if (!treffer) {
+            return wert;
+        }
+
+        const d = new Date();
+        d.setHours(12, 0, 0, 0);
+        d.setDate(d.getDate() + Number(treffer[1]));
+
+        const pad = n => String(n).padStart(2, "0");
+
+        return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+
+    }
+
+    if (Array.isArray(wert)) {
+        return wert.map(relativeDatenAufloesen);
+    }
+
+    if (wert && typeof wert === "object") {
+        return Object.fromEntries(Object.entries(wert).map(([k, v]) => [k, relativeDatenAufloesen(v)]));
+    }
+
+    return wert;
+
+}
+
+async function demoLesen(dateiname) {
+
+    const eigen = localStorage.getItem(DEMO_PRAEFIX + dateiname);
+
+    if (eigen !== null) {
+        return JSON.parse(eigen);
+    }
+
+    const seed = await demoSeedLaden();
+
+    return seed[dateiname] ?? null;
+
+}
+
+function demoSchreiben(dateiname, inhalt) {
+    localStorage.setItem(DEMO_PRAEFIX + dateiname, JSON.stringify(inhalt));
+}
+
+// ------------------------------------------------------------
+// WebDAV über den Proxy
+// ------------------------------------------------------------
+
+function davUrl(dateiname) {
+    return `${proxyBasis()}?path=${encodeURIComponent(datenPfad(benutzername(), dateiname))}`;
+}
+
+// btoa() kennt nur Latin-1 und wirft bei einem Passwort mit Umlaut.
+// Basic Auth überträgt UTF-8-Bytes, also erst kodieren, dann base64.
+function basicKopf(benutzer, passwort) {
+
+    const bytes = new TextEncoder().encode(`${benutzer}:${passwort}`);
+    let roh = "";
+
+    bytes.forEach(b => { roh += String.fromCharCode(b); });
+
+    return "Basic " + btoa(roh);
+
+}
+
+function kopfzeilen(zusatz = {}) {
+
+    const zugang = gespeicherterZugang();
+
+    return {
+        Authorization: basicKopf(zugang.benutzer || BENUTZER, zugang.passwort || ""),
+        ...zusatz
+    };
+
+}
+
+// Prüft Zugangsdaten, ohne sie zu speichern. Bewusst mit PROPFIND auf
+// den Ordner: ein GET auf dieselbe Adresse beantwortet Nextcloud im
+// Fehlerfall mit der HTML-Anmeldeseite, PROPFIND dagegen mit einer
+// sprechenden WebDAV-Fehlermeldung (z.B. "password login forbidden",
+// wenn die Zwei-Faktor-Anmeldung das Kontopasswort sperrt).
+//
+// Gibt { art, status } zurück - die Oberfläche kann damit sagen, woran
+// es liegt, statt pauschal "nicht erreichbar" zu melden.
+export async function zugangPruefen(benutzer, passwort) {
+
+    const pfad = datenPfad(benutzer);
+
+    let antwort;
+
+    try {
+
+        antwort = await fetch(`${proxyBasis()}?path=${encodeURIComponent(pfad)}`, {
+            method: "PROPFIND",
+            headers: { Authorization: basicKopf(benutzer, passwort), Depth: "0" },
+            cache: "no-store"
+        });
+
+    } catch (fehler) {
+
+        // Kam gar keine Antwort: Proxy aus, falsche Adresse, kein Netz.
+        console.warn("Zugang: keine Verbindung:", fehler);
+        return { art: "netz" };
+
+    }
+
+    if (antwort.ok || antwort.status === 207) {
+        return { art: "ok" };
+    }
+
+    if (antwort.status === 401 || antwort.status === 403) {
+
+        // Ist für den Benutzer die Zwei-Faktor-Anmeldung aktiv, sperrt
+        // Nextcloud das Kontopasswort für WebDAV und nennt das im
+        // Antworttext ausdrücklich - dann hilft nur ein App-Passwort.
+        const text = await antwort.text().catch(() => "");
+
+        if (text.includes("PasswordLoginForbidden") || text.includes("password login forbidden")) {
+            return { art: "app-passwort", status: antwort.status };
+        }
+
+        return { art: "falsch", status: antwort.status };
+
+    }
+
+    if (antwort.status === 404) {
+        return { art: "kein-ordner", status: 404 };
+    }
+
+    // Unerwarteter Status: den Anfang der Antwort mitgeben, dort steht
+    // in der Regel der eigentliche Grund (der lokale Proxy legt bei
+    // Status 502 die Fehlermeldung hinein).
+    const text = await antwort.text().catch(() => "");
+
+    // Nur bei einer echten HTML-Seite die Tags entfernen. urllib verpackt
+    // seine Meldungen in spitze Klammern ("<urlopen error ...>") - die
+    // dürfen nicht als Tags wegfallen, sonst bleibt nichts Nützliches.
+    const istHtml = /^\s*<(!doctype|html)/i.test(text);
+
+    return {
+        art: "status",
+        status: antwort.status,
+        grund: (istHtml ? text.replace(/<[^>]*>/g, " ") : text)
+            .replace(/\s+/g, " ")
+            .trim()
+            .slice(0, 200)
+    };
+
+}
+
+async function dateiLesen(dateiname) {
+
+    if (istDemo()) {
+        return demoLesen(dateiname);
+    }
+
+    const antwort = await fetch(davUrl(dateiname), { method: "GET", headers: kopfzeilen() });
+
+    if (antwort.status === 404) {
+        return null;
+    }
+
+    if (antwort.status === 401 || antwort.status === 403) {
+        throw new Error("ANMELDUNG");
+    }
+
+    if (!antwort.ok) {
+        throw new Error(`Lesen fehlgeschlagen (${antwort.status})`);
+    }
+
+    const text = await antwort.text();
+
+    return text.trim() ? JSON.parse(text) : null;
+
+}
+
+async function dateiSchreiben(dateiname, inhalt) {
+
+    if (istDemo()) {
+        demoSchreiben(dateiname, inhalt);
+        return;
+    }
+
+    const antwort = await fetch(davUrl(dateiname), {
+        method: "PUT",
+        headers: kopfzeilen({ "Content-Type": "application/json" }),
+        body: JSON.stringify(inhalt, null, 2)
+    });
+
+    if (antwort.status === 401 || antwort.status === 403) {
+        throw new Error("ANMELDUNG");
+    }
+
+    if (!antwort.ok) {
+        throw new Error(`Speichern fehlgeschlagen (${antwort.status})`);
+    }
+
+}
+
+// ------------------------------------------------------------
+// Hilfsfunktionen
+// ------------------------------------------------------------
+
+export function neueId() {
+    return Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+}
+
+export function jetzt() {
+    return new Date().toISOString();
+}
+
+function cacheLesen(dateiname, ersatz) {
+
+    try {
+        const roh = localStorage.getItem(CACHE_PRAEFIX + dateiname);
+        return roh ? JSON.parse(roh) : ersatz;
+    } catch (fehler) {
+        return ersatz;
+    }
+
+}
+
+function cacheSchreiben(dateiname, inhalt) {
+
+    try {
+        localStorage.setItem(CACHE_PRAEFIX + dateiname, JSON.stringify(inhalt));
+    } catch (fehler) {
+        console.warn("Zwischenspeicher voll:", fehler);
+    }
+
+}
+
+// Server- und lokalen Stand pro Eintrag (per id) zusammenführen – der
+// neuere updatedAt gewinnt, nur auf einer Seite bekannte Einträge
+// bleiben erhalten.
+function zusammenfuehren(serverListe, lokaleListe) {
+
+    const nachId = new Map();
+
+    (Array.isArray(serverListe) ? serverListe : []).forEach(e => {
+        if (e && e.id) {
+            nachId.set(e.id, e);
+        }
+    });
+
+    (Array.isArray(lokaleListe) ? lokaleListe : []).forEach(e => {
+
+        if (!e || !e.id) {
+            return;
+        }
+
+        const vorhanden = nachId.get(e.id);
+
+        if (!vorhanden || String(e.updatedAt || "") > String(vorhanden.updatedAt || "")) {
+            nachId.set(e.id, e);
+        }
+
+    });
+
+    return [...nachId.values()];
+
+}
+
+// Grabsteine, die lange genug herumliegen, endgültig entfernen – lange
+// genug, dass auch ein wochenlang ungenutztes Gerät die Löschung über
+// den updatedAt-Abgleich noch mitbekommt.
+function grabsteineAufraeumen(liste) {
+
+    const grenze = Date.now() - GRABSTEIN_TAGE * 86400000;
+
+    return liste.filter(e =>
+        !e._geloescht || new Date(e.updatedAt || 0).getTime() > grenze
+    );
+
+}
+
+// ------------------------------------------------------------
+// Eine JSON-Datei als Liste von Einträgen
+//
+// Jeder Eintrag braucht eine eindeutige "id"; "updatedAt" und
+// "_geloescht" verwaltet dieser Speicher selbst (mit Unterstrich, weil
+// Projekte, Notizen und Adressen ein eigenes Feld "geloescht" fuer ihren
+// Papierkorb haben - das ist etwas anderes). Die Datei wird immer
+// nach id sortiert geschrieben – dadurch ist ihr Inhalt bei gleichem
+// Datenstand byte-gleich, und der Abgleich erkennt zuverlässig, ob
+// überhaupt geschrieben werden muss.
+//
+// Alles, was die App speichert, läuft über diese eine Bauart: auch die
+// Konfiguration (id = "namen", "projektStatus") und der Menüplan
+// (id = Datum) sind einfach Listen mit sprechenden ids.
+// ------------------------------------------------------------
+
+const sammlungen = [];
+let taktLaeuft = false;
+
+function taktStarten() {
+
+    if (taktLaeuft) {
+        return;
+    }
+
+    taktLaeuft = true;
+
+    const alleAbgleichen = () => sammlungen.forEach(s => s.abgleichen());
+
+    setInterval(() => {
+        if (document.visibilityState === "visible") {
+            alleAbgleichen();
+        }
+    }, ABGLEICH_INTERVALL);
+
+    document.addEventListener("visibilitychange", () => {
+        if (document.visibilityState === "visible") {
+            alleAbgleichen();
+        }
+    });
+
+    window.addEventListener("online", alleAbgleichen);
+
+}
+
+// Pro Dateiname gibt es genau eine Sammlung - sonst haetten zwei
+// Module auf derselben Seite (z.B. Kalender und Namensliste, die sich
+// beide konfiguration.json teilen) getrennte Staende.
+const offeneSammlungen = new Map();
+
+export function liste(dateiname) {
+
+    const datei = dateiname.endsWith(".json") ? dateiname : dateiname + ".json";
+
+    if (offeneSammlungen.has(datei)) {
+        return offeneSammlungen.get(datei);
+    }
+
+    let eintraege = cacheLesen(datei, []);
+    let zustand = "laden";
+    let warteschlange = Promise.resolve();
+
+    const horcher = [];
+
+    function sichtbare() {
+        return eintraege.filter(e => !e._geloescht);
+    }
+
+    function melden() {
+        horcher.forEach(h => h(sichtbare(), zustand));
+    }
+
+    function sortiert(liste) {
+        return [...liste].sort((a, b) => String(a.id).localeCompare(String(b.id)));
+    }
+
+    // Lokale Änderung sofort übernehmen (die Oberfläche soll nicht auf
+    // das Netz warten), danach abgleichen.
+    function lokal(geaenderte) {
+
+        const nachId = new Map(eintraege.map(e => [e.id, e]));
+
+        geaenderte.forEach(e => {
+            nachId.set(e.id, { ...e, updatedAt: jetzt() });
+        });
+
+        eintraege = [...nachId.values()];
+        cacheSchreiben(datei, eintraege);
+        melden();
+
+    }
+
+    async function abgleichenJetzt() {
+
+        if (!istDemo() && !navigator.onLine) {
+            zustand = "offline";
+            melden();
+            return;
+        }
+
+        try {
+
+            const serverListe = await dateiLesen(datei);
+            const vorher = sortiert(Array.isArray(serverListe) ? serverListe : []);
+            const zusammen = sortiert(grabsteineAufraeumen(zusammenfuehren(vorher, eintraege)));
+
+            if (JSON.stringify(zusammen) !== JSON.stringify(vorher)) {
+                await dateiSchreiben(datei, zusammen);
+            }
+
+            eintraege = zusammen;
+            cacheSchreiben(datei, eintraege);
+            zustand = "bereit";
+
+        } catch (fehler) {
+
+            console.warn(`"${datei}" konnte nicht abgeglichen werden:`, fehler);
+            zustand = fehler.message === "ANMELDUNG" ? "anmeldung" : "fehler";
+
+        }
+
+        melden();
+
+    }
+
+    const sammlung = {
+
+        name: datei,
+
+        // Callback bekommt (eintraege ohne Grabsteine, zustand) und wird
+        // sofort mit dem zwischengespeicherten Stand aufgerufen.
+        beiAenderung(callback) {
+            horcher.push(callback);
+            callback(sichtbare(), zustand);
+            return () => horcher.splice(horcher.indexOf(callback), 1);
+        },
+
+        alle() {
+            return sichtbare();
+        },
+
+        zustand() {
+            return zustand;
+        },
+
+        // Anlegen oder ändern. Ohne id wird eine vergeben und
+        // zurückgegeben.
+        setzen(eintrag) {
+
+            const mitId = { ...eintrag, id: eintrag.id || neueId() };
+
+            lokal([mitId]);
+            sammlung.abgleichen();
+
+            return mitId.id;
+
+        },
+
+        // Nur einzelne Felder aendern - der Rest des Eintrags bleibt.
+        // (setzen() ersetzt den ganzen Eintrag.) Ein Feld auf undefined
+        // zu setzen entfernt es. Gibt es die id noch nicht, wird der
+        // Eintrag angelegt - praktisch fuer Daten mit sprechender id wie
+        // den Menueplan (id = Datum).
+        aendern(id, felder) {
+
+            const vorhanden = eintraege.find(e => e.id === id);
+
+            lokal([{ ...(vorhanden || {}), id, ...felder }]);
+            sammlung.abgleichen();
+
+        },
+
+        setzenMehrere(liste) {
+
+            if (liste.length === 0) {
+                return;
+            }
+
+            lokal(liste.map(e => ({ ...e, id: e.id || neueId() })));
+            sammlung.abgleichen();
+
+        },
+
+        loeschen(id) {
+
+            const vorhanden = eintraege.find(e => e.id === id);
+
+            if (!vorhanden) {
+                return;
+            }
+
+            // Grabstein statt Entfernen – siehe Kopfkommentar.
+            lokal([{ id, _geloescht: true }]);
+            sammlung.abgleichen();
+
+        },
+
+        loeschenMehrere(ids) {
+
+            const vorhandene = ids.filter(id => eintraege.some(e => e.id === id));
+
+            if (vorhandene.length === 0) {
+                return;
+            }
+
+            lokal(vorhandene.map(id => ({ id, _geloescht: true })));
+            sammlung.abgleichen();
+
+        },
+
+        abgleichen() {
+            warteschlange = warteschlange.then(abgleichenJetzt);
+            return warteschlange;
+        },
+
+        start() {
+            melden();
+            taktStarten();
+            return sammlung.abgleichen();
+        }
+
+    };
+
+    sammlungen.push(sammlung);
+    offeneSammlungen.set(datei, sammlung);
+
+    return sammlung;
+
+}
+
+// Kurzer Text für eine Statuszeile in der Oberfläche.
+export function zustandText(zustand) {
+
+    if (istDemo()) {
+        return "Nicht angemeldet – Beispieldaten, Änderungen bleiben in diesem Browser";
+    }
+
+    return {
+        laden: "Lädt…",
+        bereit: "Synchronisiert",
+        offline: "Offline – zeigt den zuletzt geladenen Stand",
+        anmeldung: "Passwort stimmt nicht – unter ⚙ neu eingeben",
+        fehler: "Nicht erreichbar – zeigt den zuletzt geladenen Stand"
+    }[zustand] || "";
+
+}

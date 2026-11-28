@@ -1,0 +1,8 @@
+# Lokale Datensicherungen und Umwandlungen (echte Familiendaten)
+_export/
+_nextcloud/
+
+.DS_Store
+
+# Temporär abgelegte Bildschirmfotos
+Bildschirmfoto*.png

@@ -1,0 +1,190 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""CORS-Proxy für die lokale Entwicklung.
+
+Macht dasselbe wie der Cloudflare-Worker der buero-app (siehe dort
+worker.js), erlaubt aber localhost als Herkunft. Damit lässt sich die
+App lokal gegen die echte Nextcloud testen, ohne den produktiven Worker
+anzufassen.
+
+    python3 werkzeuge/lokaler-proxy.py
+
+Danach läuft der Proxy auf http://localhost:8787 und shared/speicher.js
+benutzt ihn automatisch, sobald die Seite über localhost geöffnet wird.
+
+Zum Testen vom Telefon aus muss der Proxy auch im Heimnetz erreichbar
+sein - dafür die Adresse mitgeben:
+
+    python3 werkzeuge/lokaler-proxy.py 0.0.0.0
+
+Das macht den Proxy für alle Geräte im selben Netz nutzbar; sie könnten
+ihn dann ebenfalls verwenden, um die Nextcloud zu erreichen. Im eigenen
+WLAN ist das in Ordnung, in fremden Netzen besser nicht.
+
+Der Proxy speichert nichts und kennt keine Zugangsdaten - er reicht die
+Anfrage samt Authorization-Kopf unverändert an Nextcloud durch.
+"""
+
+import http.server
+import socketserver
+import ssl
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+
+PORT = 8787
+NEXTCLOUD = "https://231121p3noy7vr3b2no.nextcloud.hosting.zone"
+
+METHODEN = ["GET", "POST", "PUT", "MKCOL", "PROPFIND", "DELETE", "OPTIONS"]
+
+
+def ssl_kontext():
+    """Zertifikate für die HTTPS-Verbindung zu Nextcloud.
+
+    Das Python von python.org bringt auf dem Mac keine Wurzelzertifikate
+    mit - es benutzt nicht den Schlüsselbund des Systems, sondern will,
+    dass man nach der Installation einmal "Install Certificates.command"
+    ausführt. Ohne das scheitert jede HTTPS-Verbindung mit
+    CERTIFICATE_VERIFY_FAILED. Das Paket certifi liegt aber meist
+    trotzdem daneben - dann nehmen wir dessen Sammlung direkt.
+    """
+
+    try:
+        import certifi
+        return ssl.create_default_context(cafile=certifi.where())
+    except ImportError:
+        return ssl.create_default_context()
+
+# Kopfzeilen, die weitergereicht werden - alles andere (Host, Origin,
+# Referer ...) wird bewusst weggelassen.
+DURCHREICHEN = {"authorization", "content-type", "depth", "ocs-apirequest"}
+
+
+class Proxy(http.server.BaseHTTPRequestHandler):
+
+    protocol_version = "HTTP/1.1"
+
+    def cors(self):
+        self.send_header("Access-Control-Allow-Origin", self.headers.get("Origin", "*"))
+        self.send_header("Access-Control-Allow-Methods", ", ".join(METHODEN))
+        self.send_header("Access-Control-Allow-Headers",
+                         "Authorization, Content-Type, Depth, OCS-APIRequest")
+        self.send_header("Access-Control-Max-Age", "3600")
+
+    def do_OPTIONS(self):
+        self.send_response(204)
+        self.cors()
+        self.send_header("Content-Length", "0")
+        self.end_headers()
+
+    def weiterleiten(self):
+
+        anfrage = urllib.parse.urlparse(self.path)
+        parameter = urllib.parse.parse_qs(anfrage.query)
+        pfad = (parameter.get("path") or [""])[0]
+
+        if not pfad:
+            self.antwort(400, b"Parameter 'path' fehlt")
+            return
+
+        ziel = f"{NEXTCLOUD}/{pfad.lstrip('/')}"
+
+        laenge = int(self.headers.get("Content-Length") or 0)
+        koerper = self.rfile.read(laenge) if laenge else None
+
+        kopf = {k: v for k, v in self.headers.items() if k.lower() in DURCHREICHEN}
+
+        # Ohne browserartigen User-Agent stufen manche Hosting-Firewalls
+        # die Anfrage als Bot ein und blocken sie (gleiche Erfahrung wie
+        # im Cloudflare-Worker der buero-app).
+        kopf["User-Agent"] = (
+            "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 "
+            "(KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36"
+        )
+        kopf["Accept"] = "*/*"
+
+        req = urllib.request.Request(ziel, data=koerper, method=self.command, headers=kopf)
+
+        try:
+            # Ein zweiter Versuch bei Netzfehlern: DNS- und
+            # Verbindungsaussetzer sind beim Entwickeln häufig und
+            # sonst unnötig verwirrend.
+            for versuch in (1, 2):
+                try:
+                    with urllib.request.urlopen(req, timeout=30, context=KONTEXT) as res:
+                        self.antwort(res.status, res.read(), res.headers.get("Content-Type"))
+                    return
+                except urllib.error.HTTPError:
+                    raise
+                except urllib.error.URLError as fehler:
+                    if versuch == 2:
+                        raise
+                    print(f"  nochmal nach {type(fehler).__name__}: {fehler}", flush=True)
+                    time.sleep(0.7)
+        except urllib.error.HTTPError as fehler:
+            self.antwort(fehler.code, fehler.read(), fehler.headers.get("Content-Type"))
+        except Exception as fehler:
+            # Typ mitgeben - "timed out" und "Name or service not known"
+            # brauchen ganz verschiedene Gegenmassnahmen.
+            text = f"{type(fehler).__name__}: {fehler}"
+
+            if "CERTIFICATE_VERIFY_FAILED" in str(fehler):
+                text += (" | Diesem Python fehlen die Wurzelzertifikate."
+                         " Einmal \"Install Certificates.command\" im"
+                         " Python-Ordner unter /Applications ausführen.")
+            print("  FEHLER", text, flush=True)
+            self.antwort(502, text.encode("utf-8"))
+
+    def antwort(self, status, koerper, content_type=None):
+
+        kurz = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query).get("path", [""])[0]
+        print(f"  {self.command:9s} {status}  {kurz[:90]}", flush=True)
+
+        self.send_response(status)
+        self.cors()
+
+        if content_type:
+            self.send_header("Content-Type", content_type)
+
+        self.send_header("Content-Length", str(len(koerper or b"")))
+        self.end_headers()
+
+        if koerper:
+            self.wfile.write(koerper)
+
+    def log_message(self, format, *args):
+        pass  # eigene, kürzere Ausgabe in antwort()
+
+
+for methode in METHODEN:
+    if methode != "OPTIONS":
+        setattr(Proxy, "do_" + methode, Proxy.weiterleiten)
+
+
+class Server(socketserver.ThreadingTCPServer):
+    allow_reuse_address = True
+    daemon_threads = True
+
+
+KONTEXT = ssl_kontext()
+
+
+if __name__ == "__main__":
+
+    import sys
+
+    adresse = sys.argv[1] if len(sys.argv) > 1 else "127.0.0.1"
+
+    try:
+        import certifi
+        zertifikate = "certifi"
+    except ImportError:
+        zertifikate = "Python-Standard"
+
+    print(f"Lokaler Nextcloud-Proxy auf http://{adresse}:{PORT}  ->  {NEXTCLOUD}")
+    print(f"Zertifikate: {zertifikate}")
+    print("Beenden mit Ctrl-C.\n")
+
+    with Server((adresse, PORT), Proxy) as srv:
+        srv.serve_forever()

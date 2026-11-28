@@ -1,751 +1,1092 @@
+/* ============================================================
+   Kalender – Tages-, Wochen- und Monatsansicht im Stil der
+   Apple-Kalender-App. Alle Klassen sind mit "kal-" vorangestellt.
+
+   Grundaufbau: .kal-app ist eine Flex-Spalte über die volle Höhe
+   (Kopf, Segmentumschalter, Bühne). Nur die Bühne scrollt.
+   ============================================================ */
+
+* {
+    -webkit-tap-highlight-color: transparent;
+}
+
 body {
     font-family: var(--font-light);
     font-size: 16px;
     background-color: var(--bg);
     color: var(--text);
-
     margin: 0;
-    padding: 20px;
+    padding: 0;
+    overscroll-behavior: none;
+}
 
+.hidden {
+    display: none !important;
+}
+
+.kal-app {
     display: flex;
-    justify-content: center;
-}
-
-.container {
-    width: 100%;
-    max-width: 480px;
-
+    flex-direction: column;
+    height: 100dvh;
     background: var(--surface);
-
-    border-radius: 16px;
-    padding: 20px;
+    overflow: hidden;
 }
 
-.kopfzeile {
+@media (min-width: 900px) {
+
+    body {
+        padding: 16px;
+        box-sizing: border-box;
+    }
+
+    .kal-app {
+        height: calc(100dvh - 32px);
+        max-width: 1280px;
+        margin: 0 auto;
+        border-radius: 16px;
+    }
+
+}
+
+/* --- Kopfzeile --- */
+
+.kal-kopf {
     display: flex;
     align-items: center;
-    gap: 12px;
-    margin-bottom: 16px;
+    gap: 4px;
+    padding: 10px 10px 8px;
+    padding-top: max(10px, env(safe-area-inset-top));
+    flex: none;
 }
 
-h1 {
+.kal-kopf h1 {
     font-family: var(--font-medium);
-    font-size: 1.3rem;
-    color: var(--text);
-    margin: 0;
+    font-size: 1.1rem;
+    margin: 0 2px;
     flex: 1;
+    min-width: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
 }
 
 button {
-    width: 100%;
-    padding: 12px;
-    margin-top: 8px;
+    font-family: var(--font-medium);
+    font-size: 1rem;
+    cursor: pointer;
     border: none;
     border-radius: 12px;
     background: var(--akzent-kalender);
     color: white;
-    font-family: var(--font-medium);
-    font-size: 1rem;
-    font-weight: bold;
-    cursor: pointer;
+    padding: 12px;
+    width: 100%;
     min-height: 44px;
+    margin-top: 8px;
 }
 
 button:hover {
     background: var(--akzent-kalender-dunkel);
 }
 
-button:disabled {
-    background: var(--text-muted);
-    cursor: default;
+.kal-pfeil,
+.kal-textknopf,
+.kal-rund {
+    width: auto;
+    margin: 0;
+    min-height: 0;
+    background: none;
+    color: var(--akzent-kalender);
+    padding: 4px 8px;
+    border-radius: 8px;
 }
 
-.abbrechen-button {
-    background: var(--surface);
-    color: var(--text-muted);
-    border: 1px solid var(--border);
+.kal-pfeil {
+    font-size: 1.6rem;
+    line-height: 1;
+    padding: 0 8px;
 }
 
-.abbrechen-button:hover {
+.kal-textknopf {
+    font-size: 0.9rem;
+}
+
+.kal-pfeil:hover,
+.kal-textknopf:hover,
+.kal-rund:hover {
+    background: var(--rot-blass);
+}
+
+.kal-rund {
+    width: 30px;
+    height: 30px;
+    padding: 0;
+    border-radius: 50%;
+    background: var(--akzent-kalender);
+    color: white;
+    font-size: 1.25rem;
+    line-height: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex: none;
+}
+
+.kal-rund:hover {
+    background: var(--akzent-kalender-dunkel);
+}
+
+/* --- Segmentumschalter Tag / Woche / Monat --- */
+
+.kal-segment {
+    display: flex;
+    gap: 2px;
     background: var(--surface-2);
+    border-radius: 10px;
+    padding: 3px;
+    margin: 0 10px 8px;
+    max-width: 330px;
+    align-self: center;
+    width: calc(100% - 20px);
+    flex: none;
+}
+
+.kal-segment button {
+    flex: 1;
+    width: auto;
+    margin: 0;
+    min-height: 32px;
+    padding: 6px 4px;
+    font-size: 0.88rem;
+    background: none;
+    color: var(--text-muted);
+    border-radius: 8px;
+}
+
+.kal-segment button:hover {
+    background: none;
+    color: var(--text);
+}
+
+.kal-segment button.aktiv {
+    background: var(--surface);
+    color: var(--text);
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12);
+}
+
+/* --- Bühne --- */
+
+.kal-buehne {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    position: relative;
+}
+
+/* ============================================================
+   Tages- und Wochenansicht (Stundenraster)
+   ============================================================ */
+
+.kal-zeit {
+    --zeitspalte: 50px;
+    --stunde: 46px;
+    --kopfhoehe: 52px;
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-height: 0;
+}
+
+.kal-zeit-scroll {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    overflow-x: hidden;
+    position: relative;
+}
+
+.kal-kopfraster,
+.kal-ganztags,
+.kal-stundenraster {
+    display: grid;
+    grid-template-columns: var(--zeitspalte) repeat(var(--spalten), minmax(0, 1fr));
+}
+
+.kal-kopfraster {
+    position: sticky;
+    top: 0;
+    z-index: 4;
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+    height: var(--kopfhoehe);
+}
+
+.kal-tagkopf {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 1px;
+    cursor: pointer;
+    border-left: 1px solid var(--border);
+    font-size: 0.72rem;
+    color: var(--text-muted);
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+}
+
+.kal-tagkopf .kal-tagzahl {
+    font-family: var(--font-medium);
+    font-size: 1.05rem;
+    color: var(--text);
+    text-transform: none;
+    letter-spacing: 0;
+    width: 28px;
+    height: 28px;
+    line-height: 28px;
+    text-align: center;
+    border-radius: 50%;
+}
+
+.kal-tagkopf.heute .kal-tagzahl {
+    background: var(--akzent-kalender);
+    color: white;
+}
+
+.kal-tagkopf.wochenende {
+    color: var(--akzent-kalender);
+}
+
+/* --- Ganztägige Ereignisse --- */
+
+/* Eigener, leicht abgesetzter Streifen - sonst verschwimmt er mit der
+   Kopfzeile und man sieht nicht, wo das Stundenraster anfängt. */
+.kal-ganztags {
+    position: sticky;
+    top: var(--kopfhoehe);
+    z-index: 3;
+    background: var(--surface-2);
+    border-top: 1px solid var(--border);
+    border-bottom: 2px solid var(--border);
+    grid-auto-rows: 20px;
+    row-gap: 2px;
+    padding: 4px 0 5px;
+    min-height: 0;
+}
+
+.kal-ganztags-label {
+    grid-column: 1;
+    font-size: 0.6rem;
+    color: var(--text-muted);
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    text-align: right;
+    padding-right: 6px;
+    align-self: start;
+    line-height: 20px;
+}
+
+.kal-ganztags-fuell {
+    border-left: 1px solid var(--border);
+}
+
+/* --- Stundenraster --- */
+
+.kal-stundenspalte {
+    position: relative;
+    grid-row: 1;
+    height: calc(var(--stunde) * 24);
+}
+
+.kal-stundenlabel {
+    position: absolute;
+    right: 6px;
+    font-size: 0.68rem;
+    color: var(--text-muted);
+    transform: translateY(-50%);
+    white-space: nowrap;
+}
+
+.kal-tagspalte {
+    position: relative;
+    grid-row: 1;
+    height: calc(var(--stunde) * 24);
+    border-left: 1px solid var(--border);
+    background-image: repeating-linear-gradient(
+        to bottom,
+        var(--border) 0,
+        var(--border) 1px,
+        transparent 1px,
+        transparent var(--stunde)
+    );
+}
+
+.kal-tagspalte.heute {
+    background-color: color-mix(in srgb, var(--akzent-kalender) 4%, transparent);
+}
+
+.kal-jetzt {
+    position: absolute;
+    left: 0;
+    right: 0;
+    height: 2px;
+    background: var(--akzent-kalender);
+    z-index: 5;
+    pointer-events: none;
+}
+
+.kal-jetzt::before {
+    content: "";
+    position: absolute;
+    left: -4px;
+    top: -3px;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--akzent-kalender);
+}
+
+/* --- Ereignis-Kacheln --- */
+
+.kal-ereignis {
+    position: absolute;
+    box-sizing: border-box;
+    overflow: hidden;
+    border-radius: 6px;
+    padding: 1px 4px 1px 5px;
+    font-size: 0.74rem;
+    line-height: 1.25;
+    cursor: pointer;
+    background: color-mix(in srgb, var(--ev-farbe) 16%, var(--surface));
+    border-left: 3px solid var(--ev-farbe);
+    color: var(--text);
+    z-index: 2;
+    min-height: 14px;
+}
+
+.kal-ereignis .kal-ev-titel {
+    font-family: var(--font-medium);
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.kal-ereignis .kal-ev-zeit {
+    color: var(--text-muted);
+    font-size: 0.68rem;
+}
+
+.kal-ereignis.kurz {
+    padding-top: 0;
+    display: flex;
+    align-items: center;
+    gap: 5px;
+}
+
+.kal-ereignis.kurz .kal-ev-titel {
+    display: inline;
+}
+
+.kal-ereignis.zieht {
+    opacity: 0.85;
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.22);
+    z-index: 9;
+}
+
+/* Griffe zum Ziehen an Anfang und Ende. Sichtbar beim Darüberfahren und
+   sobald das Ereignis ausgewählt ist - auf dem Handy gibt es kein
+   "darüberfahren", dort ist die Auswahl der einzige Weg. */
+.kal-griff {
+    position: absolute;
+    opacity: 0;
+    z-index: 2;
+}
+
+.kal-griff.oben,
+.kal-griff.unten {
+    left: 0;
+    right: 0;
+    height: 9px;
+    cursor: ns-resize;
+}
+
+.kal-griff.oben {
+    top: 0;
+}
+
+.kal-griff.unten {
+    bottom: 0;
+}
+
+.kal-griff.links,
+.kal-griff.rechts {
+    top: 0;
+    bottom: 0;
+    width: 10px;
+    cursor: ew-resize;
+}
+
+.kal-griff.links {
+    left: 0;
+}
+
+.kal-griff.rechts {
+    right: 0;
+}
+
+.kal-griff::after {
+    content: "";
+    position: absolute;
+    border-radius: 2px;
+    background: color-mix(in srgb, currentColor 65%, transparent);
+}
+
+.kal-griff.oben::after,
+.kal-griff.unten::after {
+    left: 50%;
+    transform: translateX(-50%);
+    width: 24px;
+    height: 3px;
+}
+
+.kal-griff.oben::after {
+    top: 1px;
+}
+
+.kal-griff.unten::after {
+    bottom: 1px;
+}
+
+.kal-griff.links::after,
+.kal-griff.rechts::after {
+    top: 50%;
+    transform: translateY(-50%);
+    width: 3px;
+    height: 60%;
+}
+
+.kal-griff.links::after {
+    left: 2px;
+}
+
+.kal-griff.rechts::after {
+    right: 2px;
+}
+
+.kal-ereignis:hover .kal-griff,
+.kal-balken:hover .kal-griff,
+.kal-ereignis.ausgewaehlt .kal-griff,
+.kal-balken.ausgewaehlt .kal-griff {
+    opacity: 1;
+}
+
+/* Ganztags-Balken (Wochen-/Tagesansicht und Monatsansicht) */
+
+.kal-balken {
+    position: relative;
+    box-sizing: border-box;
+    overflow: hidden;
+    white-space: nowrap;
+    border-radius: 5px;
+    padding: 0 6px;
+    margin: 0 1px;
+    font-size: 0.73rem;
+    line-height: 20px;
+    font-family: var(--font-medium);
+    color: white;
+    background: var(--ev-farbe);
+    cursor: pointer;
+}
+
+.kal-balken .kal-ev-titel {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.kal-balken.zieht {
+    opacity: 0.8;
+}
+
+/* --- Ausgewähltes Ereignis --- */
+
+.kal-ereignis.ausgewaehlt,
+.kal-balken.ausgewaehlt,
+.kal-punkt-ereignis.ausgewaehlt {
+    outline: 2px solid var(--akzent-kalender-dunkel);
+    outline-offset: -2px;
+    z-index: 7;
+}
+
+.kal-punkt-ereignis.ausgewaehlt {
+    background: var(--rot-blass);
+}
+
+/* Auf Geräten ohne Maus ersetzt dieses ✕ die Entfernen-Taste. */
+.kal-weg {
+    position: absolute;
+    top: 1px;
+    right: 1px;
+    width: 18px;
+    height: 18px;
+    min-height: 0;
+    margin: 0;
+    padding: 0;
+    border-radius: 50%;
+    background: var(--akzent-kalender-dunkel);
+    color: white;
+    font-size: 0.7rem;
+    line-height: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 9;
+}
+
+.kal-weg:hover {
+    background: var(--akzent-kalender-dunkel);
+}
+
+/* ============================================================
+   Monatsansicht
+   ============================================================ */
+
+.kal-monat {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-height: 0;
+}
+
+.kal-monat-kopf {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    flex: none;
+    border-bottom: 1px solid var(--border);
+}
+
+.kal-monat-kopf div {
+    text-align: center;
+    font-size: 0.7rem;
+    color: var(--text-muted);
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    padding: 4px 0 6px;
+}
+
+.kal-monat-raster {
+    flex: 1;
+    min-height: 0;
+    display: grid;
+    grid-auto-rows: minmax(0, 1fr);
+}
+
+.kal-monat-woche {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    border-bottom: 1px solid var(--border);
+}
+
+.kal-monat-hintergrund {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+}
+
+.kal-monat-zelle {
+    border-left: 1px solid var(--border);
+    cursor: pointer;
+}
+
+.kal-monat-zelle.ausserhalb {
+    background: color-mix(in srgb, var(--surface-2) 55%, transparent);
+}
+
+.kal-monat-zelle.gewaehlt {
+    background: color-mix(in srgb, var(--akzent-kalender) 9%, transparent);
+}
+
+.kal-monat-zahlen {
+    position: relative;
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    pointer-events: none;
+    flex: none;
+    padding: 2px 0 1px;
+}
+
+.kal-monat-zahl {
+    text-align: center;
+    font-size: 0.8rem;
+    color: var(--text);
+}
+
+.kal-monat-zahl.ausserhalb {
+    color: var(--text-muted);
+}
+
+.kal-monat-zahl span {
+    display: inline-block;
+    min-width: 22px;
+    height: 22px;
+    line-height: 22px;
+    border-radius: 50%;
+}
+
+.kal-monat-zahl.heute span {
+    background: var(--akzent-kalender);
+    color: white;
+    font-family: var(--font-medium);
+}
+
+.kal-monat-balken {
+    position: relative;
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    grid-auto-rows: 18px;
+    row-gap: 2px;
+    pointer-events: none;
+    overflow: hidden;
+    flex: 1;
+    min-height: 0;
+    align-content: start;
+}
+
+.kal-monat-balken > * {
+    pointer-events: auto;
+}
+
+.kal-monat-mehr {
+    font-size: 0.65rem;
+    color: var(--text-muted);
+    padding-left: 6px;
+    line-height: 18px;
+    pointer-events: none;
+}
+
+/* Einzelner (nicht ganztägiger) Termin im Monat: Punkt + Text, wie bei Apple */
+.kal-punkt-ereignis {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 0.73rem;
+    line-height: 18px;
+    padding: 0 4px;
+    overflow: hidden;
+    white-space: nowrap;
+    cursor: pointer;
+    border-radius: 5px;
+}
+
+.kal-punkt-ereignis:hover {
+    background: var(--surface-2);
+}
+
+.kal-punkt-ereignis .kal-punkt {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--ev-farbe);
+    flex: none;
+}
+
+.kal-punkt-ereignis .kal-ev-titel {
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.kal-punkt-ereignis .kal-ev-zeit {
+    color: var(--text-muted);
+    flex: none;
+}
+
+/* --- Tagesliste unter dem Monat (nur Handy) --- */
+
+.kal-tagesliste {
+    flex: none;
+    max-height: 38dvh;
+    overflow-y: auto;
+    border-top: 1px solid var(--border);
+    background: var(--surface-2);
+    padding: 8px 12px 14px;
+    padding-bottom: max(14px, env(safe-area-inset-bottom));
+}
+
+.kal-tagesliste h3 {
+    font-family: var(--font-medium);
+    font-size: 0.85rem;
+    color: var(--text-muted);
+    margin: 0 0 8px;
+}
+
+.kal-listeneintrag {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    background: var(--surface);
+    border-radius: 10px;
+    padding: 9px 12px;
+    margin-bottom: 6px;
+    cursor: pointer;
+    border-left: 4px solid var(--ev-farbe);
+}
+
+.kal-listeneintrag .kal-le-zeit {
+    font-size: 0.75rem;
+    color: var(--text-muted);
+    min-width: 54px;
+    text-align: right;
+    flex: none;
+}
+
+.kal-listeneintrag .kal-le-titel {
+    font-family: var(--font-medium);
+    font-size: 0.92rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.kal-leer {
+    color: var(--text-muted);
+    font-size: 0.85rem;
+    text-align: center;
+    padding: 14px 0;
+}
+
+/* ============================================================
+   Editor
+   ============================================================ */
+
+.kal-editor .sheet-head {
+    gap: 8px;
+}
+
+.kal-editor .sheet-head h2 {
+    flex: 1;
+    text-align: center;
+    font-size: 1rem;
+}
+
+.kal-betont {
+    font-family: var(--font-medium);
+    color: var(--akzent-kalender);
+}
+
+.kal-titelfeld {
+    width: 100%;
+    box-sizing: border-box;
+    padding: 12px;
+    font-family: var(--font-medium);
+    font-size: 1.05rem;
+    border: none;
+    border-radius: 10px;
+    background: var(--surface-2);
+    color: var(--text);
+}
+
+.kal-feldgruppe {
+    background: var(--surface-2);
+    border-radius: 10px;
+    margin-top: 10px;
+    padding: 2px 12px;
+}
+
+.kal-schalterzeile,
+.kal-zeitzeile {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 9px 0;
+    font-size: 0.92rem;
+    border-bottom: 1px solid var(--border);
+}
+
+.kal-feldgruppe > *:last-child {
+    border-bottom: none;
+}
+
+.kal-schalterzeile span {
+    flex: 1;
+}
+
+.kal-schalter {
+    width: 44px;
+    height: 26px;
+    appearance: none;
+    -webkit-appearance: none;
+    background: var(--border);
+    border-radius: 13px;
+    position: relative;
+    cursor: pointer;
+    transition: background 0.15s;
+    margin: 0;
+    flex: none;
+}
+
+.kal-schalter::after {
+    content: "";
+    position: absolute;
+    top: 2px;
+    left: 2px;
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    background: white;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
+    transition: transform 0.15s;
+}
+
+.kal-schalter:checked {
+    background: var(--akzent-kalender);
+}
+
+.kal-schalter:checked::after {
+    transform: translateX(18px);
+}
+
+.kal-zeitlabel {
+    flex: 1;
+    color: var(--text-muted);
+}
+
+.kal-zeitzeile input {
+    font-family: inherit;
+    font-size: 0.9rem;
+    border: none;
+    border-radius: 8px;
+    background: var(--surface);
+    color: var(--text);
+    padding: 6px 8px;
+    flex: none;
+}
+
+.kal-farbreihe {
+    display: flex;
+    gap: 10px;
+    margin-top: 12px;
+    padding: 0 2px;
+}
+
+.kal-farbreihe button {
+    width: 28px;
+    height: 28px;
+    min-height: 0;
+    padding: 0;
+    margin: 0;
+    border-radius: 50%;
+    background: var(--ev-farbe);
+    border: 2px solid transparent;
+    box-shadow: inset 0 0 0 2px var(--surface);
+}
+
+.kal-farbreihe button.aktiv {
+    border-color: var(--text-muted);
+}
+
+.kal-personenbereich {
+    margin-top: 12px;
+    font-size: 0.85rem;
+    color: var(--text-muted);
+}
+
+.kal-chipreihe {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 6px;
+}
+
+.kal-chip {
+    width: auto;
+    margin: 0;
+    min-height: 0;
+    padding: 5px 10px;
+    border-radius: 14px;
+    font-size: 0.82rem;
+    background: var(--rot-blass);
+    color: var(--akzent-kalender-dunkel);
+    font-family: var(--font-light);
+}
+
+.kal-chip:hover {
+    background: var(--rot-blass);
+}
+
+.kal-chip-neu {
+    background: var(--surface-2);
+    color: var(--text-muted);
+    border: 1px dashed var(--border);
+}
+
+.kal-chip-neu:hover {
+    background: var(--surface-2);
+    color: var(--text);
+}
+
+.kal-notizlabel {
+    display: block;
+    font-size: 0.85rem;
+    color: var(--text-muted);
+    margin: 12px 0 0;
+}
+
+.kal-notizlabel textarea {
+    display: block;
+    width: 100%;
+    box-sizing: border-box;
+    margin-top: 5px;
+    padding: 10px;
+    font-family: inherit;
+    font-size: 0.95rem;
+    border: none;
+    border-radius: 8px;
+    background: var(--surface-2);
+    color: var(--text);
+    resize: vertical;
+}
+
+.kal-fehler {
+    color: var(--akzent-kalender-dunkel);
+    font-size: 0.82rem;
+    margin: 8px 2px 0;
 }
 
 .loeschen-button {
     background: var(--surface);
     color: var(--rot-dunkel);
     border: 1px solid var(--border);
+    margin-top: 16px;
 }
 
 .loeschen-button:hover {
     background: var(--rot-blass);
 }
 
-.ereignis-projekt-link {
-    display: block;
-    text-align: center;
-    text-decoration: none;
-    box-sizing: border-box;
-}
-
 .hinweis-text {
     color: var(--text-muted);
     font-size: 0.85rem;
-    text-align: center;
-    margin: 0 0 12px;
+    margin: 10px 0 0;
 }
 
-.hinweis-inline {
-    font-size: 0.75rem;
-    font-weight: normal;
-    color: var(--text-muted);
+/* Auf dem Handy fährt der Editor wie bei iOS von unten herein. */
+@media (max-width: 899px) {
+
+    .overlay {
+        align-items: flex-end;
+        padding: 0;
+    }
+
+    .sheet {
+        max-width: none;
+        border-radius: 18px 18px 0 0;
+        max-height: 92dvh;
+        padding-bottom: max(20px, env(safe-area-inset-bottom));
+    }
+
+    .kal-zeit {
+        --zeitspalte: 42px;
+        --stunde: 44px;
+        --kopfhoehe: 48px;
+    }
+
+    .kal-monat-balken {
+        grid-auto-rows: 5px;
+        row-gap: 2px;
+        padding: 0 1px;
+    }
+
+    .kal-monat-balken .kal-ev-titel,
+    .kal-monat-balken .kal-ev-zeit,
+    .kal-monat-mehr {
+        display: none;
+    }
+
+    .kal-balken,
+    .kal-punkt-ereignis {
+        font-size: 0;
+        line-height: 5px;
+        padding: 0;
+        border-radius: 3px;
+        background: var(--ev-farbe);
+    }
+
+    .kal-punkt-ereignis .kal-punkt {
+        display: none;
+    }
+
 }
 
-.aktivitaet-label {
-    display: block;
-    font-size: 0.9rem;
-    color: var(--text-muted);
-    margin: 12px 0 4px;
-}
-
-.aktivitaet-label input[type="text"],
-.aktivitaet-label input[type="date"] {
-    display: block;
-    width: 100%;
-    margin-top: 4px;
-    padding: 10px;
-    font-family: inherit;
-    font-size: 0.95rem;
-    border: none;
-    border-radius: 8px;
-    background: var(--surface-2);
-    color: var(--text);
-    box-sizing: border-box;
-}
-
-textarea {
-    width: 100%;
-    padding: 10px;
-    font-family: inherit;
-    font-size: 0.95rem;
-    border: none;
-    border-radius: 8px;
-    background: var(--surface-2);
-    color: var(--text);
-    box-sizing: border-box;
-    resize: vertical;
-}
-
-/* ============================================================
-   Zeitleiste – "zl-" Präfix. LABEL_GROESSE (130), SPALTEN_BREITE (84)
-   und DATUM_SPALTE_BREITE (56) müssen zu den gleichnamigen Konstanten
-   in calendar.js passen.
-   ============================================================ */
-
-.zl-symbolleiste {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 8px;
-    margin-bottom: 12px;
-}
-
-.zl-symbolleiste button {
-    width: auto;
+/* Statuszeile: zeigt, ob der Stand frisch von Nextcloud kommt. Anders
+   als früher bei Firestore sind Änderungen anderer nicht sofort da,
+   darum soll man sehen können, woran man ist. */
+.kal-status {
     flex: none;
-    margin-top: 0;
-    padding: 8px 14px;
-    min-height: auto;
-    font-size: 0.9rem;
-}
-
-.zl-symbolleiste .heute-button {
-    background: var(--akzent-reserve);
-}
-
-.zl-symbolleiste .heute-button:hover {
-    background: var(--akzent-reserve-dunkel);
-}
-
-.zl-symbolleiste .ereignis-button {
-    background: var(--akzent-ereignis);
-}
-
-.zl-symbolleiste .ereignis-button:hover {
-    background: var(--akzent-ereignis-dunkel);
-}
-
-.zl-zoom-gruppe {
-    /* Nur im Browser relevant (Pixel-pro-Tag-Zoom der horizontalen
-       Zeitleiste) - die Handy-Agenda hat kein Zoom-Konzept, siehe
-       @media (min-width: 900px) unten. */
-    display: none;
-    align-items: center;
-    gap: 6px;
-    margin-left: auto;
-}
-
-.zl-zoom-label {
-    font-size: 0.9rem;
-    color: var(--text-muted);
-}
-
-.zl-zoom-gruppe input[type="range"] {
-    width: 110px;
-}
-
-/* !important, weil sonst gleich spezifische spätere Regeln (z.B.
-   .zl-zeichen-hinweis mit display:flex) diese Utility-Klasse per
-   Source-Order-Tiebreak überstimmen könnten. */
-.hidden {
-    display: none !important;
-}
-
-.zl-zeichen-hinweis {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 10px;
-    background: var(--rot-blass);
-    border: 1px solid var(--akzent-kalender);
-    border-radius: 10px;
-    padding: 8px 12px;
-    margin-bottom: 12px;
-    font-size: 0.85rem;
-}
-
-.zl-zeichen-hinweis button {
-    width: auto;
-    flex: none;
-    margin-top: 0;
-    padding: 6px 10px;
-    min-height: auto;
-    font-size: 0.8rem;
-}
-
-.zl-scroll {
-    overflow: auto;
-    background: var(--surface);
-    border-radius: 14px;
-    height: 65vh;
-    min-height: 360px;
-}
-
-.zl-inner,
-.zl-inner-v {
-    position: relative;
-}
-
-.zl-inner {
-    min-width: max-content;
-}
-
-/* --- Kopfzeile (Monat/Woche/Tag/Feiertag) --- */
-
-.zl-kopf-reihe {
-    display: flex;
-    position: sticky;
-    top: 0;
-    z-index: 5;
-    background: var(--surface-2);
-    border-bottom: 1px solid var(--border);
-}
-
-.zl-ecke {
-    flex: 0 0 130px; /* LABEL_GROESSE */
-    position: sticky;
-    left: 0;
-    z-index: 6;
-    background: var(--surface-2);
-}
-
-.zl-kopf-spuren {
-    position: relative;
-    display: flex;
-    flex-direction: column;
-}
-
-.zl-monat-spur { position: relative; height: 22px; }
-.zl-woche-spur { position: relative; height: 18px; border-top: 1px solid var(--border); }
-.zl-tag-spur { position: relative; height: 16px; border-top: 1px solid var(--border); }
-.zl-feiertag-spur { position: relative; height: 18px; border-top: 1px solid var(--border); }
-
-.zl-monat-strich,
-.zl-woche-strich {
-    position: absolute;
-    top: 4px;
-    bottom: 0;
-    border-left: 1px solid var(--border);
-    padding-left: 4px;
-    white-space: nowrap;
-}
-
-.zl-monat-strich span {
-    font-family: var(--font-medium);
-    font-size: 0.7rem;
-    color: var(--text);
-}
-
-.zl-woche-strich span {
-    font-size: 0.62rem;
-    color: var(--text-muted);
-}
-
-.zl-tag-zahl {
-    position: absolute;
-    top: 1px;
-    font-size: 0.6rem;
+    font-size: 0.72rem;
     color: var(--text-muted);
     text-align: center;
-}
-
-.zl-feiertag-strich {
-    position: absolute;
-    top: 2px;
-    border-left: 2px solid var(--akzent-reserve);
-    padding-left: 3px;
-}
-
-.zl-feiertag-text {
-    font-size: 0.6rem;
-    color: var(--akzent-reserve-dunkel);
-    font-weight: bold;
-    white-space: nowrap;
-}
-
-/* --- Hintergrund-Schicht (Wochenende/Woche-Gitter/Feiertage/Heute) --- */
-
-.zl-koerper {
-    position: relative;
-}
-
-.zl-hintergrund {
-    position: absolute;
-    top: 0;
-    bottom: 0;
-    pointer-events: none;
-    z-index: 0;
-}
-
-.zl-wochenende-streifen {
-    position: absolute;
-    top: 0;
-    bottom: 0;
-    background: color-mix(in srgb, var(--text) 5%, transparent);
-}
-
-.zl-tag-gitterlinie {
-    position: absolute;
-    top: 0;
-    bottom: 0;
-    width: 0;
-    border-left: 1px solid var(--border);
-    opacity: 0.35;
-}
-
-.zl-woche-gitterlinie {
-    position: absolute;
-    top: 0;
-    bottom: 0;
-    width: 0;
-    border-left: 1px solid var(--border);
-    opacity: 0.6;
-}
-
-.zl-feiertag-flaeche {
-    position: absolute;
-    top: 0;
-    bottom: 0;
-    background: color-mix(in srgb, var(--anthrazit) 30%, transparent);
-}
-
-.zl-heute-linie {
-    position: absolute;
-    top: 0;
-    bottom: 0;
-    left: 0;
-    width: 2px;
-    background: var(--akzent-kalender);
-}
-
-/* --- Abschnitte/Zeilen ---
-   Je Abschnitt (Personen/Ereignisse/Notizen) genau eine Zeile – Balken
-   werden per Lane-Packing (siehe packLanes() in calendar.js) nebeneinander
-   platziert und stapeln sich nur bei echter zeitlicher Überlappung, statt
-   einer festen Zeile pro Person/Ereignis. */
-
-.zl-zeile {
-    position: relative;
-    z-index: 1;
-    display: flex;
-    align-items: stretch;
-    min-height: 34px;
-    border-bottom: 1px solid var(--border);
-}
-
-.zl-zeile.zl-zeile-zeichnen-aktiv {
-    background: color-mix(in srgb, var(--akzent-ereignis) 12%, transparent);
-}
-
-.zl-label-zelle {
-    flex: 0 0 130px; /* LABEL_GROESSE */
-    box-sizing: border-box; /* sonst zählt padding oben drauf: 130px+2*10px=150px -
-       die Zeile stünde damit 20px versetzt zu Kopfzeile/Gitterlinien (die
-       LABEL_GROESSE ungepolstert als 130px annehmen), und JEDER Balken
-       läge entsprechend daneben, siehe Feedback */
-    position: sticky;
-    left: 0;
-    z-index: 2;
-    background: var(--surface-2);
-    display: flex;
-    align-items: center;
     padding: 4px 10px;
-    font-size: 0.8rem;
-    font-family: var(--font-medium);
-    color: var(--text-muted);
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    padding-bottom: max(4px, env(safe-area-inset-bottom));
+    border-top: 1px solid var(--border);
 }
 
-.zl-spur {
-    position: relative;
-    flex: 1;
+.kal-status:empty {
+    display: none;
 }
 
-.zl-spur[data-neu] {
-    cursor: crosshair;
+.kal-status.warnung {
+    color: var(--akzent-kalender-dunkel);
+    background: var(--rot-blass);
 }
 
-/* --- Balken/Marker (gemeinsam für horizontal & vertikal) --- */
+/* --- Neues Ereignis aufziehen --- */
 
-.zl-balken-vorschau {
-    position: absolute;
-    height: 22px;
-    display: flex;
-    align-items: center;
-    padding: 0 7px;
-    background: var(--text-muted);
-    opacity: 0.4;
-    border-radius: 3px;
+/* Vorschau, solange die Maus/der Finger noch unten ist. */
+.kal-ereignis.vorschau {
+    left: 2px;
+    right: 2px;
+    width: auto;
     pointer-events: none;
-    font-size: 0.68rem;
-    color: #fff;
-    white-space: nowrap;
-    overflow: hidden;
+    --ev-farbe: var(--akzent-kalender);
+    background: color-mix(in srgb, var(--akzent-kalender) 22%, var(--surface));
+    color: var(--akzent-kalender-dunkel);
+    font-family: var(--font-medium);
+    font-size: 0.72rem;
+    z-index: 8;
 }
 
-.zl-balken-vorschau-verschiebedatum {
-    background: var(--akzent-ereignis);
-    opacity: 0.8;
+/* Überstrichene Tage in der Monats- und der Ganztags-Zeile. */
+.kal-monat-zelle.auswahl,
+.kal-ganztags-fuell.auswahl {
+    background: color-mix(in srgb, var(--akzent-kalender) 16%, transparent);
 }
 
-.zl-balken {
-    position: absolute;
-    top: 6px;
-    height: 22px;
-    border-radius: 3px;
-    display: flex;
-    align-items: center;
-    overflow: hidden;
-    color: #fff;
-    cursor: grab;
-    touch-action: none;
+/* Während des Aufziehens darf nichts markiert werden, und bestehende
+   Balken dürfen den Blick auf das Datum darunter nicht verstellen
+   (elementFromPoint findet sonst kein data-datum). */
+.kal-buehne.zieht-neu {
+    user-select: none;
+    -webkit-user-select: none;
 }
 
-.zl-balken:active { cursor: grabbing; }
-
-.zl-balken-titel {
-    font-size: 0.68rem;
-    padding: 0 7px;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+.kal-buehne.zieht-neu .kal-balken,
+.kal-buehne.zieht-neu .kal-punkt-ereignis,
+.kal-buehne.zieht-neu .kal-ereignis:not(.vorschau) {
     pointer-events: none;
 }
 
-.zl-griff {
-    position: absolute;
-    top: 0;
-    bottom: 0;
-    width: 7px;
-    cursor: ew-resize;
-}
+/* Im Monatsraster auf dem Handy sind die Balken nur wenige Pixel hoch -
+   dort wären Griffe nicht treffbar, bearbeitet wird über die Tagesliste
+   darunter. */
+@media (max-width: 899px) {
 
-.zl-griff[data-griff="start"] { left: 0; }
-.zl-griff[data-griff="ende"] { right: 0; }
-
-.zl-balken-person {
-    background: var(--akzent-kalender);
-}
-
-.zl-balken-person:hover {
-    background: var(--akzent-kalender-dunkel);
-}
-
-.zl-balken-ereignis {
-    background: var(--akzent-ereignis);
-}
-
-.zl-balken-ereignis:hover {
-    background: var(--akzent-ereignis-dunkel);
-}
-
-.zl-balken-ereignis.zl-verschoben {
-    background: var(--akzent-ereignis-hell);
-    color: var(--text);
-}
-
-.zl-balken-ereignis.zl-verschoben:hover {
-    background: var(--akzent-ereignis);
-    color: #fff;
-}
-
-.zl-notiz-marker {
-    position: absolute;
-    display: flex;
-    align-items: center;
-    gap: 5px;
-    cursor: grab;
-    touch-action: none;
-}
-
-.zl-notiz-marker:active { cursor: grabbing; }
-
-.zl-notiz-punkt {
-    width: 12px;
-    height: 12px;
-    border-radius: 3px;
-    background: var(--akzent-reserve);
-    transform: rotate(45deg);
-    flex: none;
-}
-
-.zl-notiz-label {
-    font-size: 0.68rem;
-    color: var(--text-muted);
-    white-space: nowrap;
-}
-
-/* ============================================================
-   Tages-Agenda (Handy) – Liste aus Tageskarten statt rotierter
-   Zeitleiste (schwer lesbar, siehe Feedback). Ereignisse/Notizen
-   erscheinen inline pro Tag, mehrtägige Personen-Aufenthalte als
-   durchgehende Seitenbalken rechts daneben (siehe
-   agendaSeitenbalkenPositionieren() in calendar.js).
-   ============================================================ */
-
-.zl-agenda-wrapper {
-    display: flex;
-    align-items: flex-start;
-}
-
-.zl-agenda-liste {
-    flex: 1;
-    min-width: 0;
-}
-
-.zl-agenda-monat {
-    position: sticky;
-    top: 0;
-    z-index: 3;
-    margin: 4px 0;
-    padding: 4px 8px;
-    background: var(--surface-2);
-    border-radius: 8px;
-    font-family: var(--font-medium);
-    font-size: 0.75rem;
-    color: var(--text-muted);
-    text-transform: uppercase;
-    letter-spacing: 0.03em;
-}
-
-.zl-agenda-tag {
-    display: flex;
-    gap: 10px;
-    padding: 8px 6px;
-    border-bottom: 1px solid var(--border);
-}
-
-.zl-agenda-tag-wochenende {
-    background: color-mix(in srgb, var(--text) 4%, transparent);
-}
-
-.zl-agenda-tag-heute {
-    background: color-mix(in srgb, var(--akzent-kalender) 12%, transparent);
-    border-radius: 8px;
-}
-
-.zl-agenda-datum {
-    flex: 0 0 40px;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    padding-top: 2px;
-}
-
-.zl-agenda-wochentag {
-    font-size: 0.62rem;
-    color: var(--text-muted);
-    text-transform: uppercase;
-}
-
-.zl-agenda-tagnummer {
-    font-family: var(--font-medium);
-    font-size: 1.05rem;
-    color: var(--text);
-}
-
-.zl-agenda-tag-heute .zl-agenda-tagnummer {
-    color: var(--akzent-kalender);
-}
-
-.zl-agenda-feiertag {
-    margin-top: 2px;
-    font-size: 0.55rem;
-    color: var(--akzent-reserve-dunkel);
-    font-weight: bold;
-    text-align: center;
-    line-height: 1.1;
-}
-
-.zl-agenda-inhalt {
-    flex: 1;
-    min-width: 0;
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-    padding-top: 2px;
-}
-
-.zl-agenda-chips {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 4px;
-}
-
-.zl-agenda-chip {
-    width: auto;
-    margin: 0;
-    padding: 4px 9px;
-    min-height: auto;
-    border-radius: 8px;
-    background: var(--akzent-ereignis);
-    color: #fff;
-    font-family: var(--font-light);
-    font-weight: normal;
-    font-size: 0.75rem;
-    text-align: left;
-    line-height: 1.3;
-}
-
-.zl-agenda-chip:hover {
-    background: var(--akzent-ereignis-dunkel);
-}
-
-.zl-agenda-chip.zl-agenda-chip-verschoben {
-    background: var(--akzent-ereignis-hell);
-    color: var(--text);
-}
-
-.zl-agenda-chip-dauer {
-    opacity: 0.8;
-    font-size: 0.68rem;
-}
-
-.zl-agenda-chip-hinzufuegen {
-    width: auto;
-    margin: 0;
-    padding: 0;
-    min-height: auto;
-    min-width: 22px;
-    height: 22px;
-    border-radius: 50%;
-    background: none;
-    border: 1px dashed var(--border);
-    color: var(--text-muted);
-    font-size: 0.85rem;
-    line-height: 1;
-}
-
-.zl-agenda-chip-hinzufuegen:hover {
-    background: var(--surface-2);
-    color: var(--text);
-}
-
-.zl-agenda-notiz {
-    display: block;
-    width: auto;
-    margin: 0;
-    padding: 3px 0;
-    min-height: auto;
-    background: none;
-    border: none;
-    text-align: left;
-    font-family: var(--font-light);
-    font-weight: normal;
-    font-size: 0.82rem;
-    color: var(--text);
-    white-space: normal;
-    word-break: break-word;
-}
-
-.zl-agenda-notiz:hover {
-    background: none;
-    text-decoration: underline;
-}
-
-.zl-agenda-notiz-leer {
-    color: var(--text-muted);
-    opacity: 0.7;
-}
-
-.zl-agenda-seitenbalken-spur {
-    position: relative;
-    flex: none;
-    align-self: stretch;
-}
-
-.zl-agenda-seitenbalken {
-    position: absolute;
-    width: 22px;
-    border-radius: 4px;
-    background: var(--akzent-kalender);
-    cursor: pointer;
-    overflow: hidden;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-}
-
-.zl-agenda-seitenbalken:hover {
-    background: var(--akzent-kalender-dunkel);
-}
-
-.zl-agenda-seitenbalken-titel {
-    writing-mode: vertical-rl;
-    text-orientation: mixed;
-    color: #fff;
-    font-size: 0.7rem;
-    padding: 6px 0;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-}
-
-/* Browser-Ansicht: horizontale Zeitleiste, mehr Höhe verfügbar. */
-@media (min-width: 900px) {
-
-    .container {
-        max-width: 1200px;
-    }
-
-    .zl-scroll {
-        height: 70vh;
-    }
-
-    .zl-zoom-gruppe {
-        display: flex;
+    .kal-monat-balken .kal-griff {
+        display: none;
     }
 
 }
