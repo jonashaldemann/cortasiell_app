@@ -26,6 +26,7 @@ Anfrage samt Authorization-Kopf unverändert an Nextcloud durch.
 """
 
 import http.server
+import os
 import socketserver
 import ssl
 import time
@@ -39,6 +40,17 @@ NEXTCLOUD = "https://231121p3noy7vr3b2no.nextcloud.hosting.zone"
 METHODEN = ["GET", "POST", "PUT", "MKCOL", "PROPFIND", "DELETE", "OPTIONS"]
 
 
+# Wurzelzertifikate, die auf dem Rechner sowieso liegen. Reihenfolge
+# wie in drive-zu-nextcloud.py - beide Werkzeuge sollen sich gleich
+# verhalten.
+CA_KANDIDATEN = [
+    "/etc/ssl/cert.pem",                           # macOS und viele Linux
+    "/opt/homebrew/etc/ca-certificates/cert.pem",  # Homebrew (Apple Silicon)
+    "/usr/local/etc/ca-certificates/cert.pem",     # Homebrew (Intel)
+    "/etc/pki/tls/certs/ca-bundle.crt",            # Fedora, RHEL
+]
+
+
 def ssl_kontext():
     """Zertifikate für die HTTPS-Verbindung zu Nextcloud.
 
@@ -46,15 +58,22 @@ def ssl_kontext():
     mit - es benutzt nicht den Schlüsselbund des Systems, sondern will,
     dass man nach der Installation einmal "Install Certificates.command"
     ausführt. Ohne das scheitert jede HTTPS-Verbindung mit
-    CERTIFICATE_VERIFY_FAILED. Das Paket certifi liegt aber meist
-    trotzdem daneben - dann nehmen wir dessen Sammlung direkt.
+    CERTIFICATE_VERIFY_FAILED. Statt das zu verlangen, nehmen wir eine
+    Sammlung, die ohnehin auf dem Rechner liegt: certifi, wenn es da
+    ist, sonst die des Systems.
     """
 
     try:
         import certifi
-        return ssl.create_default_context(cafile=certifi.where())
+        return ssl.create_default_context(cafile=certifi.where()), "certifi"
     except ImportError:
-        return ssl.create_default_context()
+        pass
+
+    for pfad in CA_KANDIDATEN:
+        if os.path.isfile(pfad):
+            return ssl.create_default_context(cafile=pfad), pfad
+
+    return ssl.create_default_context(), "Python-Standard"
 
 # Kopfzeilen, die weitergereicht werden - alles andere (Host, Origin,
 # Referer ...) wird bewusst weggelassen.
@@ -167,7 +186,7 @@ class Server(socketserver.ThreadingTCPServer):
     daemon_threads = True
 
 
-KONTEXT = ssl_kontext()
+KONTEXT, KONTEXT_QUELLE = ssl_kontext()
 
 
 if __name__ == "__main__":
@@ -176,14 +195,8 @@ if __name__ == "__main__":
 
     adresse = sys.argv[1] if len(sys.argv) > 1 else "127.0.0.1"
 
-    try:
-        import certifi
-        zertifikate = "certifi"
-    except ImportError:
-        zertifikate = "Python-Standard"
-
     print(f"Lokaler Nextcloud-Proxy auf http://{adresse}:{PORT}  ->  {NEXTCLOUD}")
-    print(f"Zertifikate: {zertifikate}")
+    print(f"Zertifikate: {KONTEXT_QUELLE}")
     print("Beenden mit Ctrl-C.\n")
 
     with Server((adresse, PORT), Proxy) as srv:

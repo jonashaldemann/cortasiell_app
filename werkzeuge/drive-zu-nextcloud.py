@@ -42,6 +42,7 @@ import getpass
 import json
 import os
 import re
+import ssl
 import sys
 import unicodedata
 import urllib.error
@@ -62,6 +63,44 @@ USER_AGENT = (
     "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 "
     "(KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36"
 )
+
+
+# ------------------------------------------------------------
+# Zertifikate
+# ------------------------------------------------------------
+
+# Wurzelzertifikate für HTTPS. Das Python von python.org bringt auf dem
+# Mac keine mit - es benutzt nicht den Schlüsselbund des Systems,
+# sondern will, dass man nach der Installation einmal "Install
+# Certificates.command" ausführt. Ohne das scheitert jede Verbindung mit
+# CERTIFICATE_VERIFY_FAILED. Statt das zu verlangen, nehmen wir die
+# Sammlung, die auf dem Rechner sowieso liegt: certifi, wenn es da ist,
+# sonst die Sammlung des Systems unter /etc/ssl/cert.pem.
+# (Dieselbe Stelle gibt es in lokaler-proxy.py.)
+CA_KANDIDATEN = [
+    "/etc/ssl/cert.pem",                           # macOS und viele Linux
+    "/opt/homebrew/etc/ca-certificates/cert.pem",  # Homebrew (Apple Silicon)
+    "/usr/local/etc/ca-certificates/cert.pem",     # Homebrew (Intel)
+    "/etc/pki/tls/certs/ca-bundle.crt",            # Fedora, RHEL
+]
+
+
+def ssl_kontext():
+
+    try:
+        import certifi
+        return ssl.create_default_context(cafile=certifi.where()), "certifi"
+    except ImportError:
+        pass
+
+    for pfad in CA_KANDIDATEN:
+        if os.path.isfile(pfad):
+            return ssl.create_default_context(cafile=pfad), pfad
+
+    return ssl.create_default_context(), "Python-Standard"
+
+
+KONTEXT, KONTEXT_QUELLE = ssl_kontext()
 
 
 # ------------------------------------------------------------
@@ -95,10 +134,12 @@ def nextcloud(methode, pfad, passwort, koerper=None, content_type=None):
     req = urllib.request.Request(dav_url(pfad), data=koerper, method=methode, headers=kopf)
 
     try:
-        with urllib.request.urlopen(req, timeout=60) as res:
+        with urllib.request.urlopen(req, timeout=60, context=KONTEXT) as res:
             return res.status, res.read()
     except urllib.error.HTTPError as fehler:
         return fehler.code, fehler.read()
+    except urllib.error.URLError as fehler:
+        raise SystemExit(f"Keine Verbindung zur Nextcloud: {fehler.reason}")
 
 
 def ordner_anlegen(pfad, passwort):
@@ -145,7 +186,7 @@ def aus_drive_holen(datei_id):
     req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
 
     try:
-        with urllib.request.urlopen(req, timeout=120) as res:
+        with urllib.request.urlopen(req, timeout=120, context=KONTEXT) as res:
             inhalt = res.read()
             typ = res.headers.get("Content-Type", "")
     except urllib.error.URLError as fehler:
@@ -190,8 +231,9 @@ def main():
 
     trocken = not args.schreiben
 
-    print(f"Nextcloud: {NEXTCLOUD}")
-    print("Modus:    ", "NUR ANSCHAUEN (es wird nichts geändert)" if trocken else "SCHREIBEN")
+    print(f"Nextcloud:    {NEXTCLOUD}")
+    print(f"Zertifikate:  {KONTEXT_QUELLE}")
+    print("Modus:        " + ("NUR ANSCHAUEN (es wird nichts geändert)" if trocken else "SCHREIBEN"))
     print()
 
     passwort = os.environ.get("CORTASIELL_PASSWORT") or getpass.getpass(
