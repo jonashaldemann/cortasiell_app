@@ -89,12 +89,18 @@
     white-space: nowrap;
 }
 
-.karte-datei a {
+/* Anhang: auf der Nextcloud ein Knopf (die Datei wird erst geholt),
+   noch in Drive ein gewöhnlicher Link. */
+.karte-datei a,
+.karte-datei .row-action {
     display: inline-flex;
+    padding: 0;
     color: var(--text-muted);
 }
 
-.karte-datei a:hover {
+.karte-datei a:hover,
+.karte-datei .row-action:hover {
+    background: none;
     color: var(--text);
 }
 
@@ -498,6 +504,25 @@
     align-items: center;
     gap: 8px;
     font-size: 13.5px;
+}
+
+.datei-anzeige a,
+.datei-anzeige .row-action {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    min-height: 0;
+    padding: 0;
+    font-size: 13.5px;
+    color: var(--text);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+}
+
+.datei-anzeige a:hover,
+.datei-anzeige .row-action:hover {
+    background: none;
+    color: var(--text);
 }
 
 .datei-anzeige:empty {

@@ -1,6 +1,18 @@
-// Nimmt Datei-Uploads für das Projekte-Modul entgegen und legt sie in
-// Google Drive ab (ein Unterordner pro Projekt-ID unter "Cortasiell
-// Projekte"). Wird komplett unabhängig vom Inventar-Apps-Script als
+// ALTLAST - die App lädt hier nichts mehr hoch.
+//
+// Anhänge liegen seit dem Umzug auf der Nextcloud (anhaenge/<ProjektId>/,
+// siehe shared/speicher.js). Dieses Skript bleibt nur so lange stehen,
+// wie noch Projekte mit dateiUrl/dateiId in projekte.json stecken: für
+// die ruft die App weiterhin "loeschen" auf, damit beim Ersetzen oder
+// Löschen eines Anhangs nichts in Drive liegen bleibt.
+//
+// Sobald werkzeuge/drive-zu-nextcloud.py durchgelaufen ist und der
+// Ordner "Cortasiell Projekte" in Drive gelöscht wurde, kann dieses
+// Apps-Script-Deployment weg - zusammen mit APPS_SCRIPT_URL und
+// driveDateiLoeschen() in projekte/projekte.js.
+//
+// Was es tat: Datei-Uploads entgegennehmen und in Google Drive ablegen
+// (ein Unterordner pro Projekt-ID unter "Cortasiell Projekte"), als
 // eigenes Apps-Script-Projekt deployt (eigene Web-App-URL).
 
 function doGet() {

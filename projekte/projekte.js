@@ -1,14 +1,31 @@
-import { liste, neueId, jetzt } from "../shared/speicher.js";
+import {
+    anhangHochladen,
+    anhangHolen,
+    anhangLoeschen,
+    liste,
+    neueId,
+    jetzt
+} from "../shared/speicher.js";
 import "../shared/zugang.js"; // Anmeldedialog, hängt sich selbst ein
 import { exportProjektPdf } from "./projekte-pdf.js";
 import { verschiebbarMachen } from "../shared/drag-reorder.js";
 
-// Eigenständiges Apps-Script-Deployment (unabhängig vom Inventar-Sync),
-// nimmt Datei-Uploads entgegen und legt sie in Google Drive ab – siehe
-// projekte/apps_script.js für den Server-Code.
+// Anhänge liegen neu auf der Nextcloud, im selben freigegebenen Ordner
+// wie die Daten (anhaenge/<projektId>/…, siehe shared/speicher.js). Damit
+// sind sie im TimeMachine-Backup und nur für Angemeldete lesbar.
+//
+// Die alte Ablage war Google Drive, über ein eigenes Apps-Script-
+// Deployment (projekte/apps_script.js) und mit "jeder, der den Link
+// hat". Projekte, die noch nicht umgezogen sind, tragen weiterhin
+// dateiUrl/dateiId - die zeigt die App weiter an, und beim Ersetzen
+// oder Löschen räumt sie die Datei in Drive mit weg. Sobald
+// werkzeuge/drive-zu-nextcloud.py durchgelaufen ist, braucht es das
+// Apps Script nicht mehr.
 const APPS_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbwpCECtC282-VaSjWgXqpPjqvn8l36jXzl6TPLjU8oFa45t5WiV5DNTSlEBOZ9sw-XG/exec";
 
-const MAX_DATEIGROESSE = 8 * 1024 * 1024; // 8 MB, Reserve für Base64-Aufblähung + Apps-Script-Limits
+// Der Weg über WebDAV kennt die Base64-Aufblähung und die Apps-Script-
+// Grenzen nicht mehr - 8 MB waren deren Limit, nicht unseres.
+const MAX_DATEIGROESSE = 25 * 1024 * 1024; // 25 MB
 
 // Die Status tragen in den gespeicherten Daten (konfiguration.json) seit
 // jeher Farbnamen wie "--oliv-dunkel". Seit dem Umbau auf die eine
@@ -91,51 +108,100 @@ function formatChf(zahl) {
     return "CHF " + Number(zahl || 0).toLocaleString("de-CH");
 }
 
-function datenAlsBase64(datei) {
+// Alte Datei in Google Drive wegräumen. Best effort - ein Fehlschlag
+// hier soll das eigentliche Speichern nicht blockieren.
+function driveDateiLoeschen(dateiId) {
 
-    return new Promise((resolve, reject) => {
-
-        const reader = new FileReader();
-
-        reader.onload = () => resolve(reader.result.split(",")[1]);
-        reader.onerror = reject;
-
-        reader.readAsDataURL(datei);
-
-    });
-
-}
-
-async function dateiHochladen(projektId, datei) {
-
-    const base64 = await datenAlsBase64(datei);
-
-    const antwort = await fetch(APPS_SCRIPT_URL, {
-        method: "POST",
-        body: JSON.stringify({
-            projektId,
-            dateiName: datei.name,
-            mimeType: datei.type || "application/octet-stream",
-            datenBase64: base64
-        })
-    });
-
-    if (!antwort.ok) {
-        throw new Error("Upload fehlgeschlagen (" + antwort.status + ")");
-    }
-
-    return antwort.json(); // { url, dateiId, dateiName }
-
-}
-
-function dateiLoeschen(dateiId) {
-
-    // Best effort – ein Fehlschlag hier soll das eigentliche Speichern
-    // nicht blockieren.
     fetch(APPS_SCRIPT_URL, {
         method: "POST",
         body: JSON.stringify({ aktion: "loeschen", dateiId })
     }).catch(() => {});
+
+}
+
+// Den bisherigen Anhang eines Projekts entfernen - egal, ob er schon
+// auf der Nextcloud liegt oder noch in Drive.
+async function alterAnhangWeg(projekt) {
+
+    if (projekt?.dateiPfad) {
+
+        try {
+            await anhangLoeschen(projekt.dateiPfad);
+        } catch (fehler) {
+            console.warn("Alter Anhang blieb liegen:", fehler);
+        }
+
+        return;
+
+    }
+
+    if (projekt?.dateiId) {
+        driveDateiLoeschen(projekt.dateiId);
+    }
+
+}
+
+// Anhang öffnen. Auf der Nextcloud gibt es keine öffentliche Adresse -
+// die Datei wird mit den Zugangsdaten geholt und als blob: geöffnet.
+async function anhangOeffnen(projektId) {
+
+    const projekt = projekte.find(p => p.id === projektId);
+
+    if (!projekt?.dateiPfad) {
+        return;
+    }
+
+    // Das Fenster muss im Moment des Klicks aufgehen, sonst hält der
+    // Popup-Blocker es auf; der Inhalt kommt erst nach dem Laden.
+    const fenster = window.open("", "_blank");
+
+    try {
+
+        const blob = await anhangHolen(projekt.dateiPfad);
+
+        // Bewusst ohne revokeObjectURL: der neue Tab zeigt die Adresse
+        // noch an, ein Widerruf würde ihn beim Neuladen leer lassen.
+        const adresse = URL.createObjectURL(blob);
+
+        if (fenster) {
+            fenster.location.href = adresse;
+            return;
+        }
+
+        const link = document.createElement("a");
+        link.href = adresse;
+        link.download = projekt.dateiName || "anhang";
+        link.click();
+
+    } catch (fehler) {
+
+        fenster?.close();
+
+        alert(fehler.message === "ANMELDUNG"
+            ? "Für Anhänge braucht es die Anmeldung an der Nextcloud (Zahnrad oben)."
+            : fehler.message === "NICHT_GEFUNDEN"
+                ? "Die Datei liegt nicht mehr auf der Nextcloud."
+                : "Anhang konnte nicht geöffnet werden: " + fehler.message);
+
+    }
+
+}
+
+// Anhang als Knopf (Nextcloud) oder Link (noch in Drive).
+function anhangHtml(projekt, inhalt) {
+
+    if (projekt.dateiPfad) {
+        return `<button type="button" class="row-action" title="${escapeHtml(projekt.dateiName || "Datei")}"
+                        onclick="event.stopPropagation(); window.anhangOeffnen('${projekt.id}')">${inhalt}</button>`;
+    }
+
+    if (projekt.dateiUrl) {
+        return `<a href="${escapeHtml(projekt.dateiUrl)}" target="_blank" rel="noopener"
+                   title="${escapeHtml(projekt.dateiName || "Datei")} (noch in Google Drive)"
+                   onclick="event.stopPropagation()">${inhalt}</a>`;
+    }
+
+    return "";
 
 }
 
@@ -273,9 +339,7 @@ function renderProjektKarte(p, istPapierkorb) {
             <div class="karte-personen">${p.anzahlPersonen ? p.anzahlPersonen : ""}</div>
             <div class="karte-tage">${p.dauerTage ? p.dauerTage + " Tage" : ""}</div>
             <div class="karte-kosten">${p.kosten ? formatChf(p.kosten) : ""}</div>
-            <div class="karte-datei">
-                ${p.dateiUrl ? `<a href="${escapeHtml(p.dateiUrl)}" target="_blank" rel="noopener" title="${escapeHtml(p.dateiName || "Datei")}" onclick="event.stopPropagation()">${icon("link")}</a>` : ""}
-            </div>
+            <div class="karte-datei">${anhangHtml(p, icon("link"))}</div>
             <select class="karte-status ${tonstufeFuerStatus(p.status)}" onclick="event.stopPropagation()" onchange="window.statusInZeileGeaendert('${p.id}', this.value)">
                 ${statusOptionen.map(s => `<option value="${escapeHtml(s.name)}" ${s.name === p.status ? "selected" : ""}>${escapeHtml(s.name)}</option>`).join("")}
             </select>
@@ -688,10 +752,11 @@ function weblinkEntfernen(uid) {
 function renderDateiAnzeige(projekt) {
 
     const box = document.getElementById("dateiAnzeige");
+    const hatAnhang = projekt && (projekt.dateiPfad || projekt.dateiUrl);
 
-    if (projekt?.dateiUrl && !dateiEntfernen) {
+    if (hatAnhang && !dateiEntfernen) {
         box.innerHTML = `
-            <a href="${escapeHtml(projekt.dateiUrl)}" target="_blank" rel="noopener">📎 ${escapeHtml(projekt.dateiName || "Datei")}</a>
+            ${anhangHtml(projekt, `${icon("link")} ${escapeHtml(projekt.dateiName || "Datei")}`)}
             <button type="button" class="entfernen-button" onclick="window.dateiEntfernenKlick()">✕</button>
         `;
     } else {
@@ -785,20 +850,34 @@ async function projektSpeichern() {
 
     if (ausgewaehlteDatei) {
 
-        const altesDateiId = bestehendesProjekt?.dateiId;
+        let ergebnis;
 
-        const ergebnis = await dateiHochladen(projektId, ausgewaehlteDatei);
-        daten.dateiUrl = ergebnis.url;
-        daten.dateiId = ergebnis.dateiId;
-        daten.dateiName = ergebnis.dateiName;
+        try {
+            ergebnis = await anhangHochladen(projektId, ausgewaehlteDatei);
+        } catch (fehler) {
 
-        if (altesDateiId) {
-            dateiLoeschen(altesDateiId);
+            alert(fehler.message === "ANMELDUNG"
+                ? "Für Anhänge braucht es die Anmeldung an der Nextcloud (Zahnrad oben). Das Projekt wurde nicht gespeichert."
+                : "Anhang konnte nicht hochgeladen werden: " + fehler.message +
+                  "\nDas Projekt wurde nicht gespeichert.");
+
+            return;
+
         }
 
-    } else if (dateiEntfernen && bestehendesProjekt?.dateiId) {
+        // Erst wenn die neue Datei oben liegt, die alte wegräumen.
+        await alterAnhangWeg(bestehendesProjekt);
 
-        dateiLoeschen(bestehendesProjekt.dateiId);
+        daten.dateiPfad = ergebnis.pfad;
+        daten.dateiName = ergebnis.name;
+        daten.dateiUrl = undefined;
+        daten.dateiId = undefined;
+
+    } else if (dateiEntfernen && (bestehendesProjekt?.dateiPfad || bestehendesProjekt?.dateiId)) {
+
+        await alterAnhangWeg(bestehendesProjekt);
+
+        daten.dateiPfad = undefined;
         daten.dateiUrl = undefined;
         daten.dateiId = undefined;
         daten.dateiName = undefined;
@@ -887,9 +966,7 @@ async function projektEndgueltigLoeschen(id) {
         return;
     }
 
-    if (projekt?.dateiId) {
-        dateiLoeschen(projekt.dateiId);
-    }
+    alterAnhangWeg(projekt);
 
     projektSammlung.loeschen(id);
     ereignisSammlung.loeschen("projekt-" + id);
@@ -1076,6 +1153,7 @@ window.weblinkGeaendert = weblinkGeaendert;
 window.weblinkFeldVerlassen = weblinkFeldVerlassen;
 window.weblinkEntfernen = weblinkEntfernen;
 window.dateiEntfernenKlick = dateiEntfernenKlick;
+window.anhangOeffnen = anhangOeffnen;
 window.projektDrucken = projektDrucken;
 window.projektSpeichern = projektSpeichern;
 window.projektLoeschen = projektLoeschen;

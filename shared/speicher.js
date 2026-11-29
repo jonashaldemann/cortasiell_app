@@ -454,6 +454,136 @@ async function dateiSchreiben(dateiname, inhalt) {
 }
 
 // ------------------------------------------------------------
+// Anhänge (Dateien statt JSON)
+//
+// Dateien liegen im selben freigegebenen Ordner wie die JSON-Dateien,
+// in einem Unterordner je Bereich und Eintrag:
+//
+//     anhaenge/<eintragId>/<dateiname>
+//
+// Damit wandern sie über den Nextcloud-Client ins TimeMachine-Backup,
+// genau wie die Daten selbst. Gelesen wird mit denselben Zugangsdaten
+// wie alles andere - ein Anhang ist also nur für Angemeldete sichtbar
+// und hat keine öffentliche Adresse.
+// ------------------------------------------------------------
+
+const ANHANG_ORDNER = "anhaenge";
+
+// Dateinamen für WebDAV entschärfen: Umlaute übersetzen, alles andere
+// ausser Buchstaben, Ziffern, Punkt, Strich und Unterstrich zu "_".
+// Spart Ärger mit Proxy, URL-Kodierung und fremden Dateisystemen.
+export function dateinameBereinigen(roh) {
+
+    const name = String(roh || "datei")
+        .replace(/ß/g, "ss")
+        .replace(/ä/g, "ae").replace(/ö/g, "oe").replace(/ü/g, "ue")
+        .replace(/Ä/g, "Ae").replace(/Ö/g, "Oe").replace(/Ü/g, "Ue")
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .replace(/[^A-Za-z0-9._-]+/g, "_")
+        .replace(/^[._]+/, "")
+        .slice(-120);
+
+    return name || "datei";
+
+}
+
+export function anhangPfad(eintragId, dateiName) {
+    return `${ANHANG_ORDNER}/${eintragId}/${dateinameBereinigen(dateiName)}`;
+}
+
+function demoBremse() {
+
+    if (istDemo()) {
+        throw new Error("ANMELDUNG");
+    }
+
+}
+
+// Legt einen Ordner an. Schon vorhanden (405) ist kein Fehler.
+async function ordnerAnlegen(pfad) {
+
+    const antwort = await fetch(davUrl(pfad), { method: "MKCOL", headers: kopfzeilen() });
+
+    if (antwort.status === 401 || antwort.status === 403) {
+        throw new Error("ANMELDUNG");
+    }
+
+    if (!antwort.ok && antwort.status !== 405) {
+        throw new Error(`Ordner "${pfad}" konnte nicht angelegt werden (${antwort.status})`);
+    }
+
+}
+
+// Lädt eine Datei hoch und gibt ihren Pfad im Datenordner zurück.
+export async function anhangHochladen(eintragId, datei) {
+
+    demoBremse();
+
+    await ordnerAnlegen(ANHANG_ORDNER);
+    await ordnerAnlegen(`${ANHANG_ORDNER}/${eintragId}`);
+
+    const pfad = anhangPfad(eintragId, datei.name);
+
+    const antwort = await fetch(davUrl(pfad), {
+        method: "PUT",
+        headers: kopfzeilen({ "Content-Type": datei.type || "application/octet-stream" }),
+        body: datei
+    });
+
+    if (antwort.status === 401 || antwort.status === 403) {
+        throw new Error("ANMELDUNG");
+    }
+
+    if (!antwort.ok) {
+        throw new Error(`Hochladen fehlgeschlagen (${antwort.status})`);
+    }
+
+    return { pfad, name: dateinameBereinigen(datei.name) };
+
+}
+
+// Holt einen Anhang als Blob. Eine direkte Adresse gibt es nicht - der
+// Abruf braucht die Zugangsdaten, deshalb geht er durch den Proxy und
+// die Oberfläche baut daraus eine blob:-Adresse zum Öffnen.
+export async function anhangHolen(pfad) {
+
+    demoBremse();
+
+    const antwort = await fetch(davUrl(pfad), { method: "GET", headers: kopfzeilen() });
+
+    if (antwort.status === 401 || antwort.status === 403) {
+        throw new Error("ANMELDUNG");
+    }
+
+    if (antwort.status === 404) {
+        throw new Error("NICHT_GEFUNDEN");
+    }
+
+    if (!antwort.ok) {
+        throw new Error(`Anhang konnte nicht geladen werden (${antwort.status})`);
+    }
+
+    return antwort.blob();
+
+}
+
+// Löscht einen Anhang. Eine schon verschwundene Datei (404) gilt als
+// erledigt - das Löschen soll nie der Grund sein, warum ein Projekt
+// nicht gespeichert werden kann.
+export async function anhangLoeschen(pfad) {
+
+    demoBremse();
+
+    const antwort = await fetch(davUrl(pfad), { method: "DELETE", headers: kopfzeilen() });
+
+    if (!antwort.ok && antwort.status !== 404) {
+        throw new Error(`Anhang konnte nicht gelöscht werden (${antwort.status})`);
+    }
+
+}
+
+// ------------------------------------------------------------
 // Hilfsfunktionen
 // ------------------------------------------------------------
 
