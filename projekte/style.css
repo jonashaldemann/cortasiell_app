@@ -253,7 +253,11 @@
     margin-top: 0;
 }
 
-.form-group input,
+/* Das :not() ist wichtig: sonst erwischt width:100% auch die Checkbox
+   der Abklärungen (shared/theme.css gibt ihr 19px, gleiche Spezifität,
+   diese Datei kommt später) - sie streckte sich dann über die ganze
+   Zeile und quetschte das Textfeld auf Daumenbreite. */
+.form-group input:not([type="checkbox"]),
 .form-group textarea,
 .form-group select {
     width: 100%;
@@ -497,6 +501,18 @@
 
 .weblink-button:hover {
     background: var(--dunkel-70);
+}
+
+/* Das Dateifeld ist ein natives Element - es bekommt wenigstens
+   denselben Rahmen wie die übrigen Felder, der Knopf darin bleibt der
+   des Browsers. */
+#inputDatei {
+    padding: 9px 12px;
+    font-family: var(--font-regular);
+    font-size: 13px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-feld);
 }
 
 .datei-anzeige {
