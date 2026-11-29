@@ -215,16 +215,24 @@ body {
     padding: 26px 32px 20px;
 }
 
+/* Der Titel nimmt den freien Platz ein, damit ‹ › "Heute" und der
+   Segmentumschalter rechts stehen bleiben. Sonst rutschten sie bei
+   jedem Blättern mit, weil "5.–11. Mai 2027" kürzer ist als
+   "28. Dez. 2026 – 3. Jan. 2027". */
 .kal-leiste .seiten-titel {
+    flex: 1;
+    min-width: 0;
     font-size: 34px;
-    flex: none;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
 }
 
 .kal-blaettern {
     display: flex;
     align-items: center;
     gap: 6px;
-    margin-right: auto;
+    flex: none;
 }
 
 .kal-blaettern #kalHeute {
@@ -1232,22 +1240,12 @@ input[type="checkbox"].kal-schalter:checked::after {
     }
 
     .kal-leiste .seiten-titel {
-        flex: 1;
-        min-width: 0;
         font-size: 27px;
-        overflow: hidden;
-        text-overflow: ellipsis;
-        white-space: nowrap;
     }
 
     /* Blättern übernimmt auf dem Handy das Wischen - die Pfeile wären
        neben dem Segmentumschalter nur im Weg. "Heute" bleibt, dafür
        gibt es keine Geste. */
-    .kal-blaettern {
-        flex: none;
-        margin-right: 0;
-    }
-
     .kal-blaettern .icon-btn {
         display: none;
     }
