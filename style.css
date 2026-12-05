@@ -15,7 +15,10 @@ body {
 
 .hero {
     position: relative;
-    height: 620px;
+    /* Rund ein Drittel niedriger als der Entwurf (620px): sonst füllt
+       das Bild im Browser fast das ganze Fenster und "Als Nächstes"
+       liegt unter der Falte. */
+    height: 420px;
     overflow: hidden;
     background: var(--dunkel);
 }
@@ -37,8 +40,8 @@ body {
     inset: 0;
     pointer-events: none;
     background:
-        linear-gradient(to bottom, var(--bild-verlauf) 0, transparent 220px),
-        linear-gradient(to top, var(--bild-verlauf) 0, transparent 300px);
+        linear-gradient(to bottom, var(--bild-verlauf) 0, transparent 150px),
+        linear-gradient(to top, var(--bild-verlauf) 0, transparent 210px);
 }
 
 .hero-nav,
