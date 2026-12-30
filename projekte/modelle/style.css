@@ -228,7 +228,7 @@ body.betrachter-offen {
 .bt-ebenen {
     position: absolute;
     top: 14px;
-    right: 14px;
+    left: 14px;
     width: 250px;
     max-height: min(60%, 420px);
     overflow-y: auto;
@@ -272,6 +272,120 @@ body.betrachter-offen {
     flex: none;
 }
 
+/* --- Leiste am rechten Rand --- */
+/*
+   Ansichten als Bildchen statt als Namen: man sieht, wo man landet,
+   bevor man klickt. Darunter die Schnittebenen. Die Leiste rollt für
+   sich, falls eine Datei viele Ansichten mitbringt.
+*/
+.bt-leiste {
+    position: absolute;
+    top: 14px;
+    right: 14px;
+    bottom: 68px;
+    width: 76px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    align-items: flex-end;
+    overflow-y: auto;
+    overflow-x: hidden;
+    /* Nur die Kacheln fangen Klicks ab, nicht die leere Spalte. */
+    pointer-events: none;
+}
+
+.bt-gruppe {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 7px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-karte);
+    pointer-events: auto;
+}
+
+/* Eine Kachel: Bildchen oder Icon, darunter der Name in klein. */
+.bt-kachel {
+    display: block;
+    width: 62px;
+    padding: 0;
+    min-height: 0;
+    background: var(--surface-2);
+    border: 1px solid transparent;
+    border-radius: 3px;
+    overflow: hidden;
+    cursor: pointer;
+    text-align: center;
+}
+
+.bt-kachel:hover {
+    border-color: var(--text-leise);
+    background: var(--surface-2);
+}
+
+.bt-kachel.aktiv {
+    border-color: var(--primaer);
+}
+
+.bt-kachel img {
+    display: block;
+    width: 100%;
+    aspect-ratio: 128 / 88;
+    object-fit: cover;
+}
+
+/* Platzhalter, solange das Bildchen noch nicht gezeichnet ist, und
+   Grundform der Schnitt-Kacheln. */
+.bt-kachel-icon {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    aspect-ratio: 128 / 88;
+    color: var(--text-leise);
+}
+
+.bt-kachel.aktiv .bt-kachel-icon {
+    color: var(--text);
+}
+
+.bt-kachel-name {
+    display: block;
+    padding: 2px 3px 3px;
+    font-family: var(--font-regular);
+    font-size: 9.5px;
+    line-height: 1.25;
+    color: var(--text-muted);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.bt-kachel.aktiv .bt-kachel-name {
+    color: var(--text);
+}
+
+/* "Andere Seite" unter den Schnitt-Kacheln. */
+.bt-drehen {
+    display: block;
+    width: 62px;
+    min-height: 0;
+    padding: 5px 4px;
+    font-family: var(--font-regular);
+    font-size: 9.5px;
+    line-height: 1.3;
+    text-align: center;
+    color: var(--text-muted);
+    background: var(--surface-2);
+    border: none;
+    border-radius: 3px;
+}
+
+.bt-drehen:hover {
+    background: var(--border);
+    color: var(--text);
+}
+
 /* --- Fusszeile im Bild: Punktgrösse links, Angaben rechts --- */
 
 .bt-fuss {
@@ -308,20 +422,7 @@ body.betrachter-offen {
     pointer-events: auto;
 }
 
-.bt-feld select {
-    padding: 3px 6px;
-    font-size: 12.5px;
-    color: var(--text);
-    background: none;
-    border: none;
-    border-radius: var(--radius-feld);
-    cursor: pointer;
-    max-width: 190px;
-}
 
-.bt-feld select:focus {
-    outline: 1px solid var(--text-leise);
-}
 
 .bt-feld input[type="range"] {
     width: 130px;
@@ -329,20 +430,7 @@ body.betrachter-offen {
 }
 
 /* Schlichter Textknopf in einer Pille ("andere Seite"). */
-.bt-textknopf {
-    min-height: 0;
-    padding: 3px 10px;
-    font-size: 12px;
-    color: var(--text-muted);
-    background: var(--surface-2);
-    border: none;
-    border-radius: 999px;
-}
 
-.bt-textknopf:hover {
-    background: var(--border);
-    color: var(--text);
-}
 
 .bt-hinweis {
     font-family: var(--font-regular);
@@ -366,8 +454,8 @@ body.betrachter-offen {
 
     .bt-ebenen {
         top: 10px;
-        right: 10px;
         left: 10px;
+        right: 88px;
         width: auto;
     }
 

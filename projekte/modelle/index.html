@@ -125,17 +125,17 @@
                 3dm-Datei mit. Die Punktgrösse lässt sich unten im
                 Betrachter einstellen.
                 <br><br>
-                <b>Ansicht</b> unten links führt zu den in Rhino
-                gespeicherten Ansichten (dort «Benannte Ansichten»). Das
-                Feld erscheint nur, wenn die Datei welche mitbringt;
-                «Gesamt» zeigt wieder alles.
+                <b>Am rechten Rand</b> stehen oben die in Rhino
+                gespeicherten Ansichten («Benannte Ansichten») als
+                Bildchen – ein Klick fährt hin, «Gesamt» zeigt wieder
+                alles. Darunter die in Rhino angelegten Schnittebenen.
+                Beide Gruppen erscheinen nur, wenn die Datei etwas dazu
+                mitbringt.
                 <br><br>
-                <b>Schnitt</b> schneidet das Modell an einer in Rhino
-                angelegten Schnittebene auf – genau dort, wo sie in der
-                Datei steht. Das Feld erscheint nur, wenn die Datei
-                welche mitbringt; benannt sind sie nach dem Objekt- oder
-                Ebenennamen aus Rhino. «andere Seite» behält die jeweils
-                andere Hälfte, falls die falsche verschwindet.
+                <b>Der Schnitt</b> liegt genau dort, wo die Ebene in der
+                Datei steht. Nochmals auf dieselbe Kachel geklickt
+                schaltet ihn wieder aus; der Knopf darunter behält die
+                jeweils andere Hälfte.
                 <br><br>
                 <b>Weit weg vom Ursprung?</b> Modelle in
                 Landeskoordinaten (z.B. 2'700'000 / 1'100'000) werden
@@ -189,22 +189,16 @@
 
             <div class="bt-ebenen hidden" id="btEbenen"></div>
 
+            <!-- Leiste am rechten Rand: oben die gespeicherten
+                 Ansichten als Bildchen, darunter die Schnittebenen.
+                 Beide Gruppen erscheinen nur, wenn die Datei etwas
+                 dazu hergibt. -->
+            <div class="bt-leiste" id="btLeiste">
+                <div class="bt-gruppe hidden" id="btAnsichten"></div>
+                <div class="bt-gruppe hidden" id="btSchnitte"></div>
+            </div>
+
             <div class="bt-fuss">
-
-                <!-- Gespeicherte Ansichten aus der Rhino-Datei; ohne
-                     solche bleibt das Feld ausgeblendet. -->
-                <label class="bt-feld hidden" id="btAnsichtFeld">
-                    <span>Ansicht</span>
-                    <select id="btAnsicht"></select>
-                </label>
-
-                <!-- Nur die in Rhino angelegten Schnittebenen; ohne
-                     solche bleibt das Feld ausgeblendet. -->
-                <label class="bt-feld hidden" id="btSchnittFeld">
-                    <span>Schnitt</span>
-                    <select id="btSchnitt"></select>
-                    <button type="button" class="bt-textknopf hidden" id="btSchnittDrehen">andere Seite</button>
-                </label>
 
                 <label class="bt-feld hidden" id="btPunkteFeld">
                     <span>Punktgrösse</span>

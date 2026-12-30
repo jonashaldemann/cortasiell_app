@@ -275,34 +275,6 @@ function init() {
         betrachter?.punktgroesseSetzen(Number(event.target.value));
     });
 
-    document.getElementById("btAnsicht").addEventListener("change", event => {
-
-        const wahl = event.target.value;
-
-        if (wahl === "") {
-            betrachter?.ansichtZuruecksetzen();
-            return;
-        }
-
-        betrachter?.ansichtSetzen(aktuelleAnsichten[Number(wahl)]);
-
-    });
-
-    document.getElementById("btSchnitt").addEventListener("change", event => {
-        schnittWaehlen(event.target.value);
-    });
-
-    document.getElementById("btSchnittDrehen").addEventListener("click", () => {
-
-        if (!gewaehlterSchnitt) {
-            return;
-        }
-
-        gewaehlterSchnitt.umgedreht = !gewaehlterSchnitt.umgedreht;
-        betrachter?.schnittSetzen(gewaehlterSchnitt);
-
-    });
-
     window.addEventListener("popstate", verlaufBeachten);
 
     // Modelle ändern sich selten - statt im Takt zu fragen, wird beim
@@ -511,9 +483,8 @@ async function betrachterZeigen(m) {
     document.getElementById("btHinweis").textContent = "";
     document.getElementById("btEbenen").classList.add("hidden");
     document.getElementById("btPunkteFeld").classList.add("hidden");
-    document.getElementById("btAnsichtFeld").classList.add("hidden");
-    document.getElementById("btSchnittFeld").classList.add("hidden");
-    document.getElementById("btSchnittDrehen").classList.add("hidden");
+    document.getElementById("btAnsichten").classList.add("hidden");
+    document.getElementById("btSchnitte").classList.add("hidden");
 
     ladenZeigen("Betrachter wird vorbereitet…");
 
@@ -634,8 +605,8 @@ async function betrachterZeigen(m) {
     // Schnittebenen und gespeicherte Ansichten reicht der
     // Rhino3dmLoader nicht durch - sie kommen aus rhino-zusatz.js
     // (oben gelesen, bevor der Loader den Puffer übernahm).
-    ansichtenFeldBauen(zusatz.ansichten);
-    schnitteFeldBauen(zusatz.schnitte);
+    ansichtenLeisteBauen(zusatz.ansichten);
+    schnitteLeisteBauen(zusatz.schnitte);
 
     if (info.punkte > 0) {
 
@@ -689,79 +660,161 @@ function infoAnzeigen(info, warnungen) {
 
 }
 
-// --- Ansichten und Schnitte ---
+// --- Leiste am rechten Rand ---
 //
-// Beide Felder stehen offen im Bild, nicht in einem Menü: wer ein
-// Modell zum ersten Mal sieht, soll sehen, was möglich ist, ohne
-// etwas aufklappen zu müssen.
+// Ansichten als Bildchen statt als Namen: wer das Modell zum ersten
+// Mal sieht, erkennt daran, wo er landet, bevor er klickt. Die
+// Bildchen entstehen, indem die Szene einmal aus jeder Kamera
+// gezeichnet wird - das dauert je Ansicht einen Bildschlag, deshalb
+// stehen die Kacheln sofort da und bekommen ihr Bild nachgereicht.
 
 let gewaehlterSchnitt = null;
 
-function ansichtenFeldBauen(ansichten) {
+function kachel(inhalt, name, index, art) {
+
+    return `
+        <button type="button" class="bt-kachel" data-${art}="${index}" title="${escapeHtml(name)}">
+            ${inhalt}
+            <span class="bt-kachel-name">${escapeHtml(name)}</span>
+        </button>
+    `;
+
+}
+
+function ansichtenLeisteBauen(ansichten) {
 
     aktuelleAnsichten = ansichten || [];
 
-    const feld = document.getElementById("btAnsichtFeld");
-    const wahl = document.getElementById("btAnsicht");
+    const kasten = document.getElementById("btAnsichten");
 
-    feld.classList.toggle("hidden", aktuelleAnsichten.length === 0);
+    kasten.classList.toggle("hidden", aktuelleAnsichten.length === 0);
 
     if (aktuelleAnsichten.length === 0) {
         return;
     }
 
-    wahl.innerHTML = `<option value="">Gesamt</option>` + aktuelleAnsichten
-        .map((a, i) => `<option value="${i}">${escapeHtml(a.name)}</option>`)
-        .join("");
+    const platzhalter = `<span class="bt-kachel-icon">${icon("modell")}</span>`;
 
-    wahl.value = "";
+    kasten.innerHTML = kachel(platzhalter, "Gesamt", -1, "ansicht")
+        + aktuelleAnsichten.map((a, i) => kachel(platzhalter, a.name, i, "ansicht")).join("");
+
+    kasten.querySelectorAll("[data-ansicht]").forEach(knopf => {
+
+        knopf.addEventListener("click", () => {
+
+            const nummer = Number(knopf.dataset.ansicht);
+
+            if (nummer < 0) {
+                betrachter?.ansichtZuruecksetzen();
+            } else {
+                betrachter?.ansichtSetzen(aktuelleAnsichten[nummer]);
+            }
+
+            kasten.querySelectorAll(".bt-kachel").forEach(k => k.classList.remove("aktiv"));
+            knopf.classList.add("aktiv");
+
+        });
+
+    });
+
+    bildchenNachreichen(kasten);
 
 }
 
-function schnitteFeldBauen(ausDatei) {
+// Ein Bildchen je Kachel, mit einem Bildschlag Pause dazwischen -
+// sonst stünde die Oberfläche bei einer Datei mit vielen Ansichten
+// kurz still.
+async function bildchenNachreichen(kasten) {
+
+    const meine = ladeMarke;
+
+    for (const knopf of kasten.querySelectorAll("[data-ansicht]")) {
+
+        await new Promise(weiter => requestAnimationFrame(weiter));
+
+        if (meine !== ladeMarke || !betrachter) {
+            return;
+        }
+
+        const nummer = Number(knopf.dataset.ansicht);
+
+        let bild = null;
+
+        try {
+            bild = nummer < 0
+                ? betrachter.gesamtBild()
+                : betrachter.ansichtsBild(aktuelleAnsichten[nummer]);
+        } catch (fehler) {
+            console.warn("Bildchen der Ansicht nicht erzeugbar:", fehler);
+        }
+
+        if (bild) {
+            knopf.querySelector(".bt-kachel-icon")?.replaceWith(
+                Object.assign(document.createElement("img"), { src: bild, alt: "" })
+            );
+        }
+
+    }
+
+}
+
+function schnitteLeisteBauen(ausDatei) {
 
     aktuelleSchnitte = ausDatei || [];
+    gewaehlterSchnitt = null;
 
-    const feld = document.getElementById("btSchnittFeld");
+    const kasten = document.getElementById("btSchnitte");
 
-    feld.classList.toggle("hidden", aktuelleSchnitte.length === 0);
+    kasten.classList.toggle("hidden", aktuelleSchnitte.length === 0);
+    betrachter?.schnittSetzen(null);
 
     if (aktuelleSchnitte.length === 0) {
-        schnittWaehlen("");
         return;
     }
 
-    const wahl = document.getElementById("btSchnitt");
+    const symbol = `<span class="bt-kachel-icon">${icon("schnitt", "ic")}</span>`;
 
-    wahl.innerHTML = `<option value="">aus</option>` + aktuelleSchnitte
-        .map((s, i) => `<option value="${i}">${escapeHtml(s.name)}</option>`)
-        .join("");
+    kasten.innerHTML = aktuelleSchnitte
+        .map((s, i) => kachel(symbol, s.name, i, "schnitt"))
+        .join("")
+        + `<button type="button" class="bt-drehen hidden" id="btSchnittDrehen"
+                   title="Die jeweils andere Hälfte behalten">andere Seite</button>`;
 
-    wahl.value = "";
+    kasten.querySelectorAll("[data-schnitt]").forEach(knopf => {
 
-    schnittWaehlen("");
+        knopf.addEventListener("click", () => {
 
-}
+            const nummer = Number(knopf.dataset.schnitt);
+            const schonAn = knopf.classList.contains("aktiv");
 
-function schnittWaehlen(wert) {
+            kasten.querySelectorAll(".bt-kachel").forEach(k => k.classList.remove("aktiv"));
 
-    // "andere Seite" hat nur Sinn, solange ein Schnitt aktiv ist.
-    const drehen = document.getElementById("btSchnittDrehen");
+            if (schonAn) {
+                // Nochmals auf dieselbe Kachel: Schnitt wieder aus.
+                gewaehlterSchnitt = null;
+                betrachter?.schnittSetzen(null);
+            } else {
+                gewaehlterSchnitt = { ...aktuelleSchnitte[nummer], umgedreht: false };
+                betrachter?.schnittSetzen(gewaehlterSchnitt);
+                knopf.classList.add("aktiv");
+            }
 
-    if (wert === "" || !betrachter) {
+            kasten.querySelector("#btSchnittDrehen").classList.toggle("hidden", !gewaehlterSchnitt);
 
-        gewaehlterSchnitt = null;
-        betrachter?.schnittSetzen(null);
-        drehen.classList.add("hidden");
+        });
 
-        return;
+    });
 
-    }
+    kasten.querySelector("#btSchnittDrehen").addEventListener("click", () => {
 
-    gewaehlterSchnitt = { ...aktuelleSchnitte[Number(wert)], umgedreht: false };
+        if (!gewaehlterSchnitt) {
+            return;
+        }
 
-    betrachter.schnittSetzen(gewaehlterSchnitt);
-    drehen.classList.remove("hidden");
+        gewaehlterSchnitt.umgedreht = !gewaehlterSchnitt.umgedreht;
+        betrachter.schnittSetzen(gewaehlterSchnitt);
+
+    });
 
 }
 

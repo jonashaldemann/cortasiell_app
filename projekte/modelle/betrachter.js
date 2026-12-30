@@ -227,15 +227,7 @@ export function betrachterErzeugen(buehne) {
 
     // preserveDrawingBuffer, damit sich aus dem Bild später ein
     // Vorschaubild für die Übersicht abgreifen lässt.
-    // logarithmicDepthBuffer, damit die Nahebene dicht an die Kamera
-    // darf (siehe unten) und trotzdem nichts ineinander flimmert: ein
-    // gewöhnlicher Tiefenpuffer verträgt kein Verhältnis von
-    // Nah zu Fern wie 1:1'000'000.
-    const renderer = new THREE.WebGLRenderer({
-        antialias: true,
-        preserveDrawingBuffer: true,
-        logarithmicDepthBuffer: true
-    });
+    const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
 
     // Örtlich statt global schneiden: eine Ebene in
@@ -251,7 +243,7 @@ export function betrachterErzeugen(buehne) {
 
     const steuerung = new OrbitControls(kamera, renderer.domElement);
     steuerung.enableDamping = true;
-    steuerung.dampingFactor = 0.05; // kleiner = läuft länger aus
+    steuerung.dampingFactor = 0.08;
     steuerung.screenSpacePanning = true;
 
     // Zum Mauszeiger zoomen statt zum Drehpunkt. Ohne das kommt man an
@@ -307,6 +299,36 @@ export function betrachterErzeugen(buehne) {
     beobachter.observe(buehne);
     groesseAngepasst();
 
+    // Nah- und Fernebene mit dem Abstand mitführen, statt sie einmal
+    // fest zu setzen.
+    //
+    // Fest gesetzt muss man sich entscheiden: eine weit vorne liegende
+    // Nahebene lässt einen nicht an ein Objekt heranfahren, eine sehr
+    // nahe macht die Tiefenwerte grob, und dann flimmern Flächen
+    // ineinander. Läuft sie mit, bleibt das Verhältnis Nah zu Fern
+    // immer gutmütig - ein gewöhnlicher Tiefenpuffer genügt, und der
+    // logarithmische (der die Tiefe im Fragment-Shader schreibt und
+    // bei Punktwolken spürbar Bildrate kostet) wird nicht gebraucht.
+    function tiefenbereichNachfuehren() {
+
+        if (!modell) {
+            return;
+        }
+
+        const abstand = kamera.position.distanceTo(steuerung.target);
+        const nah = Math.max(abstand * 0.001, radius * 1e-6);
+        const fern = abstand + radius * 4;
+
+        // Nur bei merklicher Änderung neu rechnen - updateProjectionMatrix
+        // in jedem Bild wäre Arbeit für nichts.
+        if (Math.abs(kamera.near - nah) > nah * 0.2 || Math.abs(kamera.far - fern) > fern * 0.2) {
+            kamera.near = nah;
+            kamera.far = fern;
+            kamera.updateProjectionMatrix();
+        }
+
+    }
+
     function zeichnen() {
 
         schleife = requestAnimationFrame(zeichnen);
@@ -322,6 +344,7 @@ export function betrachterErzeugen(buehne) {
 
         flugWeiterfuehren();
         steuerung.update();
+        tiefenbereichNachfuehren();
         renderer.render(szene, kamera);
 
     }
@@ -389,10 +412,6 @@ export function betrachterErzeugen(buehne) {
 
         const ort = BLICK.clone().multiplyScalar(abstand);
 
-        // So nah, dass man bis an ein einzelnes Objekt heranfahren
-        // kann. Vertretbar nur dank des logarithmischen Tiefenpuffers.
-        kamera.near = Math.max(radius / 5000, 1e-5);
-        kamera.far = abstand + radius * 40;
         kamera.fov = 45; // eine Ansicht kann ihn verstellt haben
         kamera.updateProjectionMatrix();
 
@@ -602,30 +621,121 @@ export function betrachterErzeugen(buehne) {
      * auf der Nextcloud abgelegt, damit die Übersicht nicht aus lauter
      * gleichen Platzhaltern besteht.
      */
-    function vorschauBild(breite = 640, hoehe = 400) {
-
-        renderer.render(szene, kamera);
+    // Das aktuelle Bild auf eine kleine Leinwand bringen, mittig
+    // zugeschnitten statt verzerrt.
+    function leinwandAusschnitt(breite, hoehe) {
 
         const quelle = renderer.domElement;
-        const ziel = document.createElement("canvas");
 
+        if (!quelle.width || !quelle.height) {
+            return null;
+        }
+
+        const ziel = document.createElement("canvas");
         ziel.width = breite;
         ziel.height = hoehe;
 
         const stift = ziel.getContext("2d");
 
-        if (!stift || !quelle.width || !quelle.height) {
-            return Promise.resolve(null);
+        if (!stift) {
+            return null;
         }
 
-        // Mittig zuschneiden statt verzerren.
         const faktor = Math.max(breite / quelle.width, hoehe / quelle.height);
         const w = quelle.width * faktor;
         const h = quelle.height * faktor;
 
         stift.drawImage(quelle, (breite - w) / 2, (hoehe - h) / 2, w, h);
 
-        return new Promise(fertig => ziel.toBlob(fertig, "image/jpeg", 0.82));
+        return ziel;
+
+    }
+
+    function vorschauBild(breite = 640, hoehe = 400) {
+
+        renderer.render(szene, kamera);
+
+        const ziel = leinwandAusschnitt(breite, hoehe);
+
+        return ziel
+            ? new Promise(fertig => ziel.toBlob(fertig, "image/jpeg", 0.82))
+            : Promise.resolve(null);
+
+    }
+
+    /**
+     * Ein kleines Bild, wie das Modell aus einer gespeicherten Ansicht
+     * aussieht - für die Kacheln am rechten Rand.
+     *
+     * Die Kamera wird dafür kurz dorthin gestellt, einmal gezeichnet
+     * und danach genau dort wieder abgesetzt, wo sie stand. Weil alles
+     * innerhalb eines Aufrufs passiert, sieht niemand etwas davon.
+     */
+    function ansichtsBild(ansicht, breite = 128, hoehe = 88) {
+
+        const altOrt = kamera.position.clone();
+        const altZiel = steuerung.target.clone();
+        const altNah = kamera.near;
+        const altFern = kamera.far;
+        const altWinkel = kamera.fov;
+        const altSeiten = kamera.aspect;
+
+        try {
+
+            const ziel = new THREE.Vector3(ansicht.ziel.x, ansicht.ziel.y, ansicht.ziel.z).sub(mitte);
+            const ort = new THREE.Vector3(ansicht.kamera.x, ansicht.kamera.y, ansicht.kamera.z).sub(mitte);
+            const abstand = ort.distanceTo(ziel) + radius;
+
+            kamera.position.copy(ort);
+            steuerung.target.copy(ziel);
+            kamera.near = Math.max(abstand * 0.001, radius * 1e-6);
+            kamera.far = abstand + radius * 4;
+            kamera.aspect = breite / hoehe;
+
+            if (ansicht.blickwinkel) {
+                kamera.fov = ansicht.blickwinkel;
+            }
+
+            kamera.lookAt(ziel);
+            kamera.updateProjectionMatrix();
+            renderer.render(szene, kamera);
+
+            const leinwand = leinwandAusschnitt(breite, hoehe);
+
+            return leinwand ? leinwand.toDataURL("image/jpeg", 0.75) : null;
+
+        } finally {
+
+            kamera.position.copy(altOrt);
+            steuerung.target.copy(altZiel);
+            kamera.near = altNah;
+            kamera.far = altFern;
+            kamera.fov = altWinkel;
+            kamera.aspect = altSeiten;
+            kamera.lookAt(altZiel);
+            kamera.updateProjectionMatrix();
+
+        }
+
+    }
+
+    // Dasselbe für die Grundansicht ("Gesamt").
+    function gesamtBild(breite = 128, hoehe = 88) {
+
+        if (!kasten) {
+            return null;
+        }
+
+        const senkrecht = (45 * Math.PI) / 180;
+        const waagrecht = 2 * Math.atan(Math.tan(senkrecht / 2) * (breite / hoehe));
+        const abstand = abstandFuerKasten(senkrecht, waagrecht);
+        const ort = BLICK.clone().multiplyScalar(abstand);
+
+        return ansichtsBild({
+            kamera: { x: ort.x + mitte.x, y: ort.y + mitte.y, z: ort.z + mitte.z },
+            ziel: { x: mitte.x, y: mitte.y, z: mitte.z },
+            blickwinkel: 45
+        }, breite, hoehe);
 
     }
 
@@ -691,9 +801,13 @@ export function betrachterErzeugen(buehne) {
             return;
         }
 
+        // Rhino behält die Seite, in die die Normale der Schnittebene
+        // zeigt - an einer echten Datei nachgemessen. three.js behält
+        // ebenfalls die Seite der Normalen, also wird sie unverändert
+        // übernommen; "andere Seite" dreht sie.
         const richtung = new THREE.Vector3(schnitt.normale.x, schnitt.normale.y, schnitt.normale.z)
             .normalize()
-            .multiplyScalar(schnitt.umgedreht ? 1 : -1);
+            .multiplyScalar(schnitt.umgedreht ? -1 : 1);
 
         const punkt = new THREE.Vector3(schnitt.ursprung.x, schnitt.ursprung.y, schnitt.ursprung.z)
             .sub(mitte);
@@ -721,11 +835,6 @@ export function betrachterErzeugen(buehne) {
 
         // Nah- und Fernebene so weit stellen, dass das Modell von dort
         // aus ganz im Bild bleibt.
-        const abstand = ort.distanceTo(ziel) + radius;
-
-        kamera.near = Math.max(radius / 5000, 1e-5);
-        kamera.far = abstand + radius * 40;
-
         if (ansicht.blickwinkel) {
             kamera.fov = ansicht.blickwinkel;
         }
@@ -789,6 +898,8 @@ export function betrachterErzeugen(buehne) {
         punktgroesseSetzen,
         ebeneSetzen,
         schnittSetzen,
+        ansichtsBild,
+        gesamtBild,
         vorschauBild,
         groesseAngepasst,
         zerstoeren
