@@ -39,6 +39,24 @@ NEXTCLOUD = "https://231121p3noy7vr3b2no.nextcloud.hosting.zone"
 
 METHODEN = ["GET", "POST", "PUT", "MKCOL", "PROPFIND", "DELETE", "OPTIONS"]
 
+# Zeitlimit fuer die Verbindung zu Nextcloud. Es gilt pro Socket-
+# Operation, und das Hochladen eines Koerpers ist EINE davon: urllib
+# schiebt ihn mit sendall() hinaus, und das muss innerhalb des Limits
+# fertig werden. 30 Sekunden fix hiessen deshalb, dass ein 90-MB-Modell
+# nur mit 25 Mbit/s Upload durchkaeme - darunter brach es mit "The write
+# operation timed out" ab, und die App bekam ein nichtssagendes 502.
+#
+# Deshalb waechst das Limit mit der Dateigroesse: Grundstock plus eine
+# sehr langsam gerechnete Leitung. Lieber lange warten als abbrechen -
+# das hier ist ein Entwicklungswerkzeug, keine Produktionsstrecke.
+ZEITLIMIT_GRUND = 60          # Sekunden, auch fuer kleine Anfragen
+ZEITLIMIT_PRO_MB = 12         # Sekunden je Megabyte Koerper (~0.7 Mbit/s)
+ZEITLIMIT_HOECHSTENS = 1800   # Sekunden, damit nichts ewig haengt
+
+
+def zeitlimit(laenge):
+    return min(ZEITLIMIT_GRUND + (laenge / 1048576) * ZEITLIMIT_PRO_MB, ZEITLIMIT_HOECHSTENS)
+
 
 # Wurzelzertifikate, die auf dem Rechner sowieso liegen. Reihenfolge
 # wie in drive-zu-nextcloud.py - beide Werkzeuge sollen sich gleich
@@ -125,19 +143,29 @@ class Proxy(http.server.BaseHTTPRequestHandler):
 
         req = urllib.request.Request(ziel, data=koerper, method=self.command, headers=kopf)
 
+        grenze = zeitlimit(laenge)
+
+        if laenge > 1048576:
+            print(f"  {laenge / 1048576:.1f} MB, Zeitlimit {grenze:.0f}s", flush=True)
+
+        # Ein zweiter Versuch bei Netzfehlern: DNS- und
+        # Verbindungsaussetzer sind beim Entwickeln häufig und sonst
+        # unnötig verwirrend. Nicht aber, wenn ein grosser Koerper
+        # mitging - dann schoebe die Wiederholung dieselben 90 MB ein
+        # zweites Mal hinaus und verdoppelte bloss die Wartezeit, bevor
+        # es doch scheitert.
+        versuche = (1,) if laenge > 1048576 else (1, 2)
+
         try:
-            # Ein zweiter Versuch bei Netzfehlern: DNS- und
-            # Verbindungsaussetzer sind beim Entwickeln häufig und
-            # sonst unnötig verwirrend.
-            for versuch in (1, 2):
+            for versuch in versuche:
                 try:
-                    with urllib.request.urlopen(req, timeout=30, context=KONTEXT) as res:
+                    with urllib.request.urlopen(req, timeout=grenze, context=KONTEXT) as res:
                         self.antwort(res.status, res.read(), res.headers.get("Content-Type"))
                     return
                 except urllib.error.HTTPError:
                     raise
                 except urllib.error.URLError as fehler:
-                    if versuch == 2:
+                    if versuch == versuche[-1]:
                         raise
                     print(f"  nochmal nach {type(fehler).__name__}: {fehler}", flush=True)
                     time.sleep(0.7)
@@ -147,6 +175,11 @@ class Proxy(http.server.BaseHTTPRequestHandler):
             # Typ mitgeben - "timed out" und "Name or service not known"
             # brauchen ganz verschiedene Gegenmassnahmen.
             text = f"{type(fehler).__name__}: {fehler}"
+
+            if "timed out" in str(fehler):
+                text += (f" | Zeitlimit war {zeitlimit(laenge):.0f}s fuer"
+                         f" {laenge / 1048576:.1f} MB. Bei sehr langsamem Upload"
+                         f" ZEITLIMIT_PRO_MB in diesem Werkzeug erhoehen.")
 
             if "CERTIFICATE_VERIFY_FAILED" in str(fehler):
                 text += (" | Diesem Python fehlen die Wurzelzertifikate."

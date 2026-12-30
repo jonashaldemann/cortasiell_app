@@ -9,3 +9,6 @@ _neuesdesign/
 
 # Temporär abgelegte Bildschirmfotos
 Bildschirmfoto*.png
+
+# Python-Zwischenstand der Werkzeuge
+__pycache__/
