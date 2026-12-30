@@ -12,3 +12,6 @@ Bildschirmfoto*.png
 
 # Python-Zwischenstand der Werkzeuge
 __pycache__/
+
+# Lokaler Zustand von wrangler (werkzeuge/worker)
+.wrangler/

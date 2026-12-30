@@ -72,7 +72,7 @@ const FREIGABE_TOKEN = "https://231121p3noy7vr3b2no.nextcloud.hosting.zone/s/Cfy
 const BENUTZER = "gast";   // nur bei ZUGANGSART "benutzer"
 const DATEN_ORDNER = "cortasiell_app";
 
-const PROXY_PRODUKTIV = "https://zeit-proxy.haldejonas.workers.dev";
+const PROXY_PRODUKTIV = "https://cortasiell-proxy.haldejonas.workers.dev";
 const PROXY_PORT = 8787; // siehe werkzeuge/lokaler-proxy.py
 
 const CACHE_PRAEFIX = "cortasiell_cache_";
