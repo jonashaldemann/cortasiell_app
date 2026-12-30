@@ -546,11 +546,7 @@ async function betrachterZeigen(m) {
             return;
         }
 
-        ladenMelden(fehler.message === "ANMELDUNG"
-            ? "Zum Anschauen braucht es die Anmeldung an der Nextcloud (Zahnrad oben)."
-            : fehler.message === "NICHT_GEFUNDEN"
-                ? "Die Datei liegt nicht mehr im Ordner. Oben rechts nachsehen lassen."
-                : "Die Datei konnte nicht geladen werden: " + fehler.message);
+        ladenMelden(ladefehlerText(fehler, m));
 
         return;
 
@@ -616,6 +612,32 @@ async function betrachterZeigen(m) {
     }
 
     vorschauSichern(m, meine);
+
+}
+
+// Ein abgebrochener fetch() wirft einen TypeError ohne Status -
+// im Browser steht dann nur "NetworkError when attempting to fetch
+// resource" bzw. "Failed to fetch". Das sagt niemandem etwas, und bei
+// den Modellen hat es fast immer dieselbe Ursache: die Datei ist zu
+// gross für den Weg durch den Proxy. Deshalb hier ein Satz, mit dem
+// sich etwas anfangen lässt, samt der Grösse der Datei.
+function ladefehlerText(fehler, modell) {
+
+    if (fehler.message === "ANMELDUNG") {
+        return "Zum Anschauen braucht es die Anmeldung an der Nextcloud (Zahnrad oben).";
+    }
+
+    if (fehler.message === "NICHT_GEFUNDEN") {
+        return "Die Datei liegt nicht mehr im Ordner. Oben rechts nachsehen lassen.";
+    }
+
+    if (fehler instanceof TypeError) {
+        return `Die Verbindung brach ab, während die Datei geladen wurde`
+            + (modell.groesse ? ` (${formatGroesse(modell.groesse)})` : "")
+            + ". Bei grossen Modellen liegt das am Proxy zwischen Browser und Nextcloud.";
+    }
+
+    return "Die Datei konnte nicht geladen werden: " + fehler.message;
 
 }
 
