@@ -1,0 +1,23 @@
+# Cloudflare-Worker der Cortasiell-App, siehe worker.js.
+#
+#     cd werkzeuge/worker
+#     npx wrangler login      # einmalig
+#     npx wrangler deploy
+#
+# wrangler nennt danach die Adresse
+# (https://cortasiell-proxy.<konto>.workers.dev) - die gehört in
+# shared/speicher.js als PROXY_PRODUKTIV.
+#
+# Beim Entwickeln braucht es den Worker nicht: auf localhost nimmt die
+# App werkzeuge/lokaler-proxy.py.
+
+name = "cortasiell-proxy"
+main = "worker.js"
+# Bewusst ein etwas aelteres, gesichertes Datum: liegt es vor dem,
+# was die installierte Laufzeit kennt, startet der Worker gar nicht
+# ("newest date supported by this server binary is ...").
+compatibility_date = "2026-11-11"
+
+# Nur die eigenen Aufrufe zählen, keine Beobachtung nötig.
+[observability]
+enabled = false

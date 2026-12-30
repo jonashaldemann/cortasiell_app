@@ -95,7 +95,8 @@ def ssl_kontext():
 
 # Kopfzeilen, die weitergereicht werden - alles andere (Host, Origin,
 # Referer ...) wird bewusst weggelassen.
-DURCHREICHEN = {"authorization", "content-type", "depth", "ocs-apirequest"}
+DURCHREICHEN = {"authorization", "content-type", "depth", "ocs-apirequest",
+                "range", "destination", "overwrite"}
 
 
 class Proxy(http.server.BaseHTTPRequestHandler):
@@ -106,7 +107,9 @@ class Proxy(http.server.BaseHTTPRequestHandler):
         self.send_header("Access-Control-Allow-Origin", self.headers.get("Origin", "*"))
         self.send_header("Access-Control-Allow-Methods", ", ".join(METHODEN))
         self.send_header("Access-Control-Allow-Headers",
-                         "Authorization, Content-Type, Depth, OCS-APIRequest")
+                         "Authorization, Content-Type, Depth, Destination, Overwrite, Range, OCS-APIRequest")
+        self.send_header("Access-Control-Expose-Headers",
+                         "Content-Length, Content-Range, Accept-Ranges")
         self.send_header("Access-Control-Max-Age", "3600")
 
     def do_OPTIONS(self):
@@ -160,7 +163,7 @@ class Proxy(http.server.BaseHTTPRequestHandler):
             for versuch in versuche:
                 try:
                     with urllib.request.urlopen(req, timeout=grenze, context=KONTEXT) as res:
-                        self.antwort(res.status, res.read(), res.headers.get("Content-Type"))
+                        self.durchreichen(res)
                     return
                 except urllib.error.HTTPError:
                     raise
@@ -187,6 +190,46 @@ class Proxy(http.server.BaseHTTPRequestHandler):
                          " Python-Ordner unter /Applications ausführen.")
             print("  FEHLER", text, flush=True)
             self.antwort(502, text.encode("utf-8"))
+
+    # Die Antwort stückweise weitergeben, statt sie erst ganz
+    # einzulesen. Beim 3D-Betrachter geht es um Dateien von über
+    # hundert Megabyte - die muessen nicht durch den Arbeitsspeicher
+    # dieses Werkzeugs wandern. Der Cloudflare-Worker
+    # (werkzeuge/worker/worker.js) macht es genauso; lokal und
+    # produktiv sollen sich nicht unterschiedlich verhalten.
+    WEITERGEBEN = ("Content-Type", "Content-Length", "Content-Range",
+                   "Accept-Ranges", "ETag", "Last-Modified")
+
+    def durchreichen(self, res):
+
+        kurz = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query).get("path", [""])[0]
+
+        self.send_response(res.status)
+        self.cors()
+
+        for name in self.WEITERGEBEN:
+            wert = res.headers.get(name)
+            if wert:
+                self.send_header(name, wert)
+
+        # Ohne bekannte Länge weiss die Gegenseite nur am
+        # Verbindungsende, dass alles da ist.
+        if not res.headers.get("Content-Length"):
+            self.send_header("Connection", "close")
+            self.close_connection = True
+
+        self.end_headers()
+
+        kopiert = 0
+
+        while True:
+            stueck = res.read(262144)
+            if not stueck:
+                break
+            self.wfile.write(stueck)
+            kopiert += len(stueck)
+
+        print(f"  {self.command:9s} {res.status}  {kurz[:70]}  {kopiert} B", flush=True)
 
     def antwort(self, status, koerper, content_type=None):
 
