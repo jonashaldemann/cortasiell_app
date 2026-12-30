@@ -461,6 +461,10 @@ async function dateiSchreiben(dateiname, inhalt) {
 //
 //     anhaenge/<eintragId>/<dateiname>
 //
+// Der oberste Ordner ist wählbar: Projekt-Anhänge liegen in
+// "anhaenge", die 3D-Modelle (projekte/modelle/) in "modelle". So
+// bleibt in Nextcloud auf einen Blick erkennbar, was was ist.
+//
 // Damit wandern sie über den Nextcloud-Client ins TimeMachine-Backup,
 // genau wie die Daten selbst. Gelesen wird mit denselben Zugangsdaten
 // wie alles andere - ein Anhang ist also nur für Angemeldete sichtbar
@@ -488,8 +492,8 @@ export function dateinameBereinigen(roh) {
 
 }
 
-export function anhangPfad(eintragId, dateiName) {
-    return `${ANHANG_ORDNER}/${eintragId}/${dateinameBereinigen(dateiName)}`;
+export function anhangPfad(eintragId, dateiName, ordner = ANHANG_ORDNER) {
+    return `${ordner}/${eintragId}/${dateinameBereinigen(dateiName)}`;
 }
 
 function demoBremse() {
@@ -516,14 +520,14 @@ async function ordnerAnlegen(pfad) {
 }
 
 // Lädt eine Datei hoch und gibt ihren Pfad im Datenordner zurück.
-export async function anhangHochladen(eintragId, datei) {
+export async function anhangHochladen(eintragId, datei, ordner = ANHANG_ORDNER) {
 
     demoBremse();
 
-    await ordnerAnlegen(ANHANG_ORDNER);
-    await ordnerAnlegen(`${ANHANG_ORDNER}/${eintragId}`);
+    await ordnerAnlegen(ordner);
+    await ordnerAnlegen(`${ordner}/${eintragId}`);
 
-    const pfad = anhangPfad(eintragId, datei.name);
+    const pfad = anhangPfad(eintragId, datei.name, ordner);
 
     const antwort = await fetch(davUrl(pfad), {
         method: "PUT",
@@ -546,7 +550,12 @@ export async function anhangHochladen(eintragId, datei) {
 // Holt einen Anhang als Blob. Eine direkte Adresse gibt es nicht - der
 // Abruf braucht die Zugangsdaten, deshalb geht er durch den Proxy und
 // die Oberfläche baut daraus eine blob:-Adresse zum Öffnen.
-export async function anhangHolen(pfad) {
+//
+// beiFortschritt(geladen, gesamt) ist optional und wird während des
+// Ladens laufend aufgerufen - gedacht für grosse Dateien wie die
+// 3D-Modelle, bei denen ein stummer Balken-loser Moment zu lange
+// dauert. "gesamt" ist 0, wenn der Server keine Länge mitschickt.
+export async function anhangHolen(pfad, beiFortschritt) {
 
     demoBremse();
 
@@ -564,7 +573,33 @@ export async function anhangHolen(pfad) {
         throw new Error(`Anhang konnte nicht geladen werden (${antwort.status})`);
     }
 
-    return antwort.blob();
+    if (!beiFortschritt || !antwort.body) {
+        return antwort.blob();
+    }
+
+    // Content-Length darf eine Seite auch bei fremder Herkunft lesen
+    // (CORS-Safelist) - der Proxy muss dafür nichts freigeben.
+    const gesamt = Number(antwort.headers.get("Content-Length") || 0);
+    const leser = antwort.body.getReader();
+    const teile = [];
+
+    let geladen = 0;
+
+    for (;;) {
+
+        const { done, value } = await leser.read();
+
+        if (done) {
+            break;
+        }
+
+        teile.push(value);
+        geladen += value.length;
+        beiFortschritt(geladen, gesamt);
+
+    }
+
+    return new Blob(teile, { type: antwort.headers.get("Content-Type") || "application/octet-stream" });
 
 }
 

@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+
+    <title>3D-Modelle Cortasiell</title>
+
+    <link rel="stylesheet" href="../../shared/theme.css">
+    <link rel="stylesheet" href="style.css">
+
+    <link rel="icon" href="../../shared/icons/icon-192.png">
+    <meta name="theme-color" content="#26302b">
+
+    <!-- three.js und der Rhino-Leser kommen vom CDN (wie pdf-lib in
+         projekte/). Die Zuordnung hier ist nötig, weil die Zusatzmodule
+         von three untereinander "three" als nackten Namen importieren;
+         ohne diese Karte weiss der Browser nicht, was damit gemeint ist.
+         Versionen bewusst festgenagelt - 3DMLoader und rhino3dm müssen
+         zueinander passen (der Loader verlangt rhino3dm 9.2 oder neuer). -->
+    <script type="importmap">
+    {
+        "imports": {
+            "three": "https://cdn.jsdelivr.net/npm/three@0.188.0/build/three.module.js",
+            "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.188.0/examples/jsm/"
+        }
+    }
+    </script>
+</head>
+
+<body>
+
+    <header class="kopfzeile">
+
+        <a class="wortmarke" href="../">
+            <svg class="ic"><use href="../../shared/icons.svg#pfeil-links"></use></svg>
+            <span>Cortasiell</span>
+        </a>
+
+        <nav class="modulnav">
+            <a href="../../kalender/">Kalender</a>
+            <a href="../" class="aktiv">Projekte</a>
+            <a href="../../einkaufsliste/">Einkauf</a>
+            <a href="../../menuplan/">Menüplan</a>
+            <a href="../../notizen/">Notizen</a>
+            <a href="../../adressen/">Adressen</a>
+            <a href="../../inventar/">Inventar</a>
+        </nav>
+
+        <div class="kopf-aktionen">
+            <button type="button" class="icon-btn" onclick="window.hilfeOeffnen()" aria-label="Hilfe" title="Hilfe">
+                <svg class="ic"><use href="../../shared/icons.svg#hilfe"></use></svg>
+            </button>
+            <button type="button" class="rund-knopf nur-handy" onclick="window.neuesModell()" aria-label="Modell hinzufügen" title="Modell hinzufügen">
+                <svg class="ic"><use href="../../shared/icons.svg#plus"></use></svg>
+            </button>
+        </div>
+
+    </header>
+
+    <main class="seite">
+
+        <div class="seiten-kopf">
+
+            <div class="titelblock">
+                <h1 class="seiten-titel">3D-Modelle</h1>
+                <p class="seiten-untertitel">Rhino-Dateien zum Anschauen – Geometrie und Punktwolken, direkt im Browser.</p>
+            </div>
+
+            <div class="kopf-knoepfe">
+                <a class="knopf nur-browser" href="../">
+                    <svg class="ic"><use href="../../shared/icons.svg#projekte"></use></svg>
+                    Zu den Projekten
+                </a>
+                <button type="button" class="primaer nur-browser" onclick="window.neuesModell()">
+                    <svg class="ic"><use href="../../shared/icons.svg#plus"></use></svg>
+                    Modell hinzufügen
+                </button>
+            </div>
+
+        </div>
+
+        <div id="modelleRaster" class="modell-raster">
+            <p class="md-leer">Lädt…</p>
+        </div>
+
+        <p class="md-status" id="modelleStatus"></p>
+
+    </main>
+
+    <!-- Hilfe -->
+    <div id="hilfeOverlay" class="overlay hidden">
+        <div class="sheet">
+            <div class="sheet-head">
+                <h2>Hilfe</h2>
+                <button class="icon-btn" onclick="window.hilfeSchliessen()">✕</button>
+            </div>
+            <p>
+                Hier liegen Rhino-Dateien (<b>.3dm</b>) zum Anschauen. Ein Klick
+                auf eine Kachel öffnet den Betrachter: ziehen = drehen,
+                Rad oder zwei Finger = zoomen, rechte Maustaste bzw. zwei
+                Finger ziehen = verschieben. Es braucht kein Rhino und keine
+                Installation, nur den Browser.
+                <br><br>
+                Die Dateien liegen auf der Nextcloud im Ordner <b>modelle</b>,
+                neben den Daten – also im Backup und nur für Angemeldete
+                sichtbar. Wer ein Modell anschauen soll, braucht denselben
+                Zugang wie für den Rest der App (Zahnrad oben).
+                <br><br>
+                <b>Damit in Rhino Gespeichertes auch erscheint:</b> Die Datei
+                muss die Netze mitbringen. Beim Speichern also nicht
+                «Klein speichern» / «Save Small» wählen, und die Ansicht
+                vorher einmal auf «Schattiert» stellen – sonst kommen Flächen
+                und Volumenkörper ohne Netz an und bleiben unsichtbar. Der
+                Betrachter sagt es, wenn das passiert ist.
+                <br><br>
+                <b>Punktwolken</b> kommen als Punktwolken-Objekte aus der
+                3dm-Datei mit, samt Farben. Die Punktgrösse lässt sich unten
+                im Betrachter einstellen.
+                <br><br>
+                <b>Weit weg vom Ursprung?</b> Modelle in Landeskoordinaten
+                (z.B. 2'700'000 / 1'100'000) werden beim Zeichnen ungenau und
+                zittern. Das Modell in Rhino vor dem Speichern in die Nähe des
+                Ursprungs schieben.
+                <br><br>
+                Pro Datei sind bis <span id="hilfeMaxGroesse">–</span> möglich.
+                Grosse Punktwolken brauchen beim ersten Öffnen Geduld und auf
+                dem Handy ordentlich Speicher.
+            </p>
+        </div>
+    </div>
+
+    <!-- Editor: Modell anlegen oder bearbeiten -->
+    <div id="editorOverlay" class="overlay hidden">
+        <div class="sheet">
+
+            <div class="sheet-head">
+                <h2 id="editorTitel">Modell hinzufügen</h2>
+                <button class="icon-btn" onclick="window.schliesseEditor()">✕</button>
+            </div>
+
+            <div class="form-group">
+
+                <label>Titel</label>
+                <input type="text" id="inputTitel" placeholder="z.B. Rustico, Bestand">
+
+                <label>Beschreibung (optional)</label>
+                <textarea id="inputBeschreibung" rows="3" placeholder="z.B. Aufnahme Mai 2026, Erdgeschoss und Dach"></textarea>
+
+                <label>Rhino-Datei (.3dm)</label>
+                <div id="dateiAnzeige" class="datei-anzeige"></div>
+                <input type="file" id="inputDatei" accept=".3dm">
+
+                <p class="hinweis-text" id="editorHinweis"></p>
+
+            </div>
+
+            <div class="form-aktionen">
+                <button type="button" class="abbrechen-button" onclick="window.schliesseEditor()">Abbrechen</button>
+                <button type="button" class="primaer" id="speichernKnopf" onclick="window.modellSpeichern()">Speichern</button>
+            </div>
+
+        </div>
+    </div>
+
+    <!-- Betrachter: deckt die ganze Seite, damit das Modell Platz hat -->
+    <div id="betrachter" class="betrachter hidden">
+
+        <div class="betrachter-kopf">
+
+            <button type="button" class="icon-btn" onclick="window.betrachterSchliessen()" aria-label="Zurück zur Übersicht" title="Zurück zur Übersicht">
+                <svg class="ic"><use href="../../shared/icons.svg#pfeil-links"></use></svg>
+            </button>
+
+            <div class="bt-titel">
+                <span class="bt-name" id="btName"></span>
+                <span class="bt-meta" id="btMeta"></span>
+            </div>
+
+            <div class="bt-aktionen">
+                <button type="button" class="icon-btn" id="btEbenenKnopf" onclick="window.ebenenUmschalten()" aria-label="Ebenen" title="Ebenen">
+                    <svg class="ic"><use href="../../shared/icons.svg#ebenen"></use></svg>
+                </button>
+                <button type="button" class="icon-btn" onclick="window.ansichtZuruecksetzen()" aria-label="Ansicht zurücksetzen" title="Ansicht zurücksetzen">
+                    <svg class="ic"><use href="../../shared/icons.svg#von-vorne"></use></svg>
+                </button>
+                <button type="button" class="icon-btn" onclick="window.vollbildUmschalten()" aria-label="Vollbild" title="Vollbild">
+                    <svg class="ic"><use href="../../shared/icons.svg#vollbild"></use></svg>
+                </button>
+                <button type="button" class="icon-btn" onclick="window.modellHerunterladen()" aria-label="Datei herunterladen" title="Datei herunterladen">
+                    <svg class="ic"><use href="../../shared/icons.svg#herunterladen"></use></svg>
+                </button>
+            </div>
+
+        </div>
+
+        <div class="betrachter-buehne" id="btBuehne">
+
+            <div class="bt-laden" id="btLaden">
+                <p class="bt-laden-text" id="btLadenText">Wird geladen…</p>
+                <div class="bt-balken"><span id="btBalken"></span></div>
+            </div>
+
+            <div class="bt-ebenen hidden" id="btEbenen"></div>
+
+            <div class="bt-fuss">
+                <label class="bt-punkte hidden" id="btPunkteFeld">
+                    <span>Punktgrösse</span>
+                    <input type="range" id="btPunkte" min="1" max="8" step="0.5" value="2">
+                </label>
+                <span class="bt-hinweis" id="btHinweis"></span>
+            </div>
+
+        </div>
+
+    </div>
+
+    <script type="module" src="modelle.js"></script>
+
+</body>
+</html>

@@ -1,0 +1,424 @@
+/* ============================================================
+   3D-Modelle (Unterbereich von Projekte).
+
+   Zwei Ansichten in einer Seite: die Übersicht als Kachelraster
+   und der Betrachter, der sich darüberlegt und den ganzen Schirm
+   nimmt - ein Modell braucht Platz, kein Formular daneben.
+
+   Seitengerüst, Karten, Knöpfe und Felder kommen aus
+   shared/theme.css; Farben ausschliesslich aus den Variablen der
+   Palette (shared/farbpalette.css).
+   ============================================================ */
+
+/* ============================================================
+   Übersicht
+   ============================================================ */
+
+.modell-raster {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+    gap: 18px;
+}
+
+.modell-karte {
+    display: flex;
+    flex-direction: column;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-karte);
+    overflow: hidden;
+    cursor: pointer;
+}
+
+.modell-karte:hover {
+    border-color: var(--text-leise);
+}
+
+.modell-karte.dragging {
+    opacity: 0.4;
+}
+
+/* Das Vorschaubild entsteht beim ersten Öffnen des Modells. Solange
+   es fehlt, steht hier ein Icon auf leicht getönter Fläche. */
+.modell-bild {
+    aspect-ratio: 16 / 10;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: var(--surface-2);
+    border-bottom: 1px solid var(--border);
+    overflow: hidden;
+}
+
+.modell-bild img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+}
+
+.modell-platzhalter {
+    color: var(--text-leise);
+}
+
+.modell-text {
+    flex: 1;
+    padding: 14px 16px 10px;
+}
+
+.modell-titel {
+    font-family: var(--font-medium);
+    font-size: 14.5px;
+    font-weight: normal;
+    margin: 0;
+}
+
+.modell-beschreibung {
+    font-size: 13.5px;
+    color: var(--text-muted);
+    margin: 5px 0 0;
+}
+
+.modell-meta {
+    font-family: var(--font-regular);
+    font-size: 11.5px;
+    color: var(--text-leise);
+    margin: 9px 0 0;
+}
+
+.modell-aktionen {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    padding: 6px 12px 8px;
+    border-top: 1px solid var(--surface-2);
+}
+
+/* Der Griff schiebt die beiden Knöpfe nach rechts. */
+.modell-aktionen .karte-griff {
+    display: flex;
+    margin-right: auto;
+    padding: 5px;
+    color: var(--text-leise);
+    cursor: grab;
+    touch-action: none; /* sonst hijackt Touch-Scrollen die Ziehgeste */
+}
+
+.row-action {
+    min-height: 0;
+    padding: 5px;
+    background: none;
+    border: none;
+    border-radius: var(--radius-knopf);
+    color: var(--text-leise);
+}
+
+.row-action:hover {
+    background: var(--border);
+    color: var(--text);
+}
+
+.md-leer {
+    grid-column: 1 / -1;
+    color: var(--text-muted);
+    font-size: 13.5px;
+    margin: 0;
+    padding: 22px;
+    border: 1px dashed var(--border);
+    border-radius: var(--radius-karte);
+}
+
+.md-status {
+    font-family: var(--font-regular);
+    font-size: 11.5px;
+    color: var(--text-leise);
+    margin: 20px 0 0;
+}
+
+/* ============================================================
+   Editor (gleiche Bauart wie in projekte/style.css)
+   ============================================================ */
+
+.form-group {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.form-group label {
+    font-family: var(--font-regular);
+    font-size: 11.5px;
+    text-transform: uppercase;
+    letter-spacing: 1.6px;
+    color: var(--text-muted);
+    margin-top: 10px;
+}
+
+.form-group > label:first-child {
+    margin-top: 0;
+}
+
+.form-group input,
+.form-group textarea {
+    width: 100%;
+    background: var(--surface);
+}
+
+.datei-anzeige {
+    font-size: 13.5px;
+    color: var(--text-muted);
+}
+
+.form-aktionen {
+    display: flex;
+    gap: 10px;
+    margin-top: 20px;
+}
+
+.form-aktionen button {
+    flex: 1;
+}
+
+/* ============================================================
+   Betrachter
+   ============================================================ */
+
+/* Solange der Betrachter offen ist, soll die Übersicht dahinter
+   nicht mitscrollen. */
+body.betrachter-offen {
+    overflow: hidden;
+}
+
+.betrachter {
+    position: fixed;
+    inset: 0;
+    z-index: 40;
+    display: flex;
+    flex-direction: column;
+    background: var(--bg);
+}
+
+.betrachter-kopf {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    flex: none;
+    padding: 10px var(--rand);
+    padding-top: max(10px, env(safe-area-inset-top));
+    border-bottom: 1px solid var(--border);
+}
+
+.bt-titel {
+    display: flex;
+    flex-direction: column;
+    margin-right: auto;
+    min-width: 0;
+}
+
+.bt-name {
+    font-family: var(--font-medium);
+    font-size: 15px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.bt-meta {
+    font-family: var(--font-regular);
+    font-size: 11.5px;
+    color: var(--text-leise);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.bt-aktionen {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    flex: none;
+}
+
+.betrachter-buehne {
+    position: relative;
+    flex: 1;
+    min-height: 0;
+    overflow: hidden;
+    /* Das Ziehen im Modell darf nicht als Seitenscrollen enden. */
+    touch-action: none;
+}
+
+.betrachter-buehne canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+}
+
+/* --- Ladeanzeige und Meldungen --- */
+
+.bt-laden {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 14px;
+    padding: 24px;
+    text-align: center;
+    background: var(--bg);
+}
+
+.bt-laden-text {
+    font-family: var(--font-regular);
+    font-size: 13.5px;
+    color: var(--text-muted);
+    max-width: 420px;
+    margin: 0;
+    line-height: 1.5;
+}
+
+.bt-balken {
+    width: min(280px, 70vw);
+    height: 2px;
+    background: var(--border);
+    overflow: hidden;
+}
+
+.bt-balken span {
+    display: block;
+    width: 0;
+    height: 100%;
+    background: var(--primaer);
+    transition: width 0.15s linear;
+}
+
+/* --- Ebenenliste --- */
+
+.bt-ebenen {
+    position: absolute;
+    top: 14px;
+    right: 14px;
+    width: 250px;
+    max-height: min(60%, 420px);
+    overflow-y: auto;
+    padding: 12px 14px 14px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-karte);
+}
+
+.bt-ebenen-titel {
+    font-family: var(--font-regular);
+    font-size: 11.5px;
+    font-weight: normal;
+    text-transform: uppercase;
+    letter-spacing: 1.6px;
+    color: var(--text-muted);
+    margin: 0 0 10px;
+}
+
+.bt-ebene {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    padding: 4px 0;
+    font-size: 13.5px;
+    cursor: pointer;
+}
+
+.bt-ebene-name {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.bt-ebene-zahl {
+    font-family: var(--font-regular);
+    font-size: 11.5px;
+    color: var(--text-leise);
+    flex: none;
+}
+
+/* --- Fusszeile im Bild: Punktgrösse links, Angaben rechts --- */
+
+.bt-fuss {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    padding: 12px var(--rand);
+    padding-bottom: max(12px, env(safe-area-inset-bottom));
+    /* Nur die Bedienelemente sollen Klicks abfangen - der Rest der
+       Zeile liegt über dem Modell und muss durchlassen. */
+    pointer-events: none;
+}
+
+.bt-punkte {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex: none;
+    padding: 7px 14px;
+    font-family: var(--font-regular);
+    font-size: 12px;
+    color: var(--text-muted);
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    pointer-events: auto;
+}
+
+.bt-punkte input[type="range"] {
+    width: 110px;
+    accent-color: var(--primaer);
+}
+
+.bt-hinweis {
+    font-family: var(--font-regular);
+    font-size: 11.5px;
+    line-height: 1.5;
+    color: var(--text-muted);
+    text-align: right;
+    margin-left: auto;
+}
+
+/* ============================================================
+   Handy
+   ============================================================ */
+
+@media (max-width: 899px) {
+
+    .modell-raster {
+        grid-template-columns: 1fr;
+        gap: 14px;
+    }
+
+    .bt-ebenen {
+        top: 10px;
+        right: 10px;
+        left: 10px;
+        width: auto;
+    }
+
+    .bt-fuss {
+        flex-direction: column;
+        align-items: stretch;
+        gap: 8px;
+    }
+
+    .bt-punkte {
+        align-self: flex-start;
+    }
+
+    .bt-hinweis {
+        text-align: left;
+        margin-left: 0;
+    }
+
+}

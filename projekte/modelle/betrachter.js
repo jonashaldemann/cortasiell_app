@@ -1,0 +1,601 @@
+// ============================================================
+// Der 3D-Betrachter: three.js auf einer <canvas>, gefüttert mit dem
+// Inhalt einer Rhino-Datei (.3dm).
+//
+// Gelesen wird die 3dm-Datei von rhino3dm (McNeels eigene Bibliothek,
+// nach WebAssembly übersetzt) über den Rhino3dmLoader von three.js.
+// Beides kommt vom CDN; die Zuordnung der Namen steht in der
+// importmap in index.html. Der Loader schickt das Entpacken in einen
+// Web Worker - deshalb bleibt die Oberfläche auch bei einer grossen
+// Punktwolke bedienbar.
+//
+// Dieses Modul wird absichtlich erst beim Öffnen eines Modells
+// nachgeladen (dynamisches import() in modelle.js): die Übersicht
+// soll nicht knapp ein Megabyte three.js herunterladen, nur um ein
+// paar Kacheln zu zeigen.
+//
+// Zwei Eigenheiten von Rhino, die hier geradegebogen werden:
+//
+// - Rhino rechnet mit Z nach oben, three.js mit Y. Statt das Modell zu
+//   drehen (das verdreht Ebenen-Namen und Masse im Kopf des
+//   Betrachters) bekommt die Kamera Z als "oben" - OrbitControls
+//   kommt damit zurecht.
+// - Modelle stehen oft irgendwo im Raum, nicht beim Ursprung. Das
+//   Geladene wird deshalb um seine Mitte verschoben, sonst zeigt die
+//   Kamera ins Leere.
+// ============================================================
+
+import * as THREE from "three";
+import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import { Rhino3dmLoader } from "three/addons/loaders/3DMLoader.js";
+
+// Muss zur three-Version in der importmap passen: der 3DMLoader von
+// three 0.188 verlangt rhino3dm 9.2 oder neuer.
+const RHINO_BIBLIOTHEK = "https://cdn.jsdelivr.net/npm/rhino3dm@9.2.0/";
+
+// Der Loader hält seine Web Worker und das geladene WebAssembly
+// vorrätig - einmal angelegt, bleibt er für alle weiteren Modelle
+// stehen. Das spart beim zweiten Modell die gut eine Sekunde, die das
+// Starten von rhino3dm kostet.
+let loader = null;
+
+/**
+ * Liest eine .3dm-Datei und gibt den fertigen three.js-Baum zurück.
+ * Warnungen des Lesers stehen danach in objekt.userData.warnings.
+ */
+export async function rhinoDateiLesen(arrayBuffer) {
+
+    if (!loader) {
+        loader = new Rhino3dmLoader();
+        loader.setLibraryPath(RHINO_BIBLIOTHEK);
+    }
+
+    // Der Loader sammelt Warnungen in sich selbst und leert sie nie -
+    // ohne das hier stünden beim zweiten Modell noch die des ersten da.
+    loader.warnings = [];
+
+    return loader.parseAsync(arrayBuffer);
+
+}
+
+// Eine Farbe aus der Palette (shared/farbpalette.css) holen, damit
+// Hintergrund und Bodenraster mitwandern, wenn dort die Basisfarbe
+// geändert wird - feste Farbwerte sind in dieser App nicht vorgesehen.
+//
+// Zwei Fallen auf dem Weg:
+//
+// - getComputedStyle(...).getPropertyValue("--border") gibt den Wert
+//   so zurück, wie er dasteht: "color-mix(in srgb, #26302b 12%, ...)".
+//   Damit kann THREE.Color nichts anfangen. Deshalb die Variable einem
+//   Probe-Element als color zuweisen - dessen berechnetes color ist
+//   ausgerechnet.
+// - Was dabei herauskommt, ist je nach Browser rgb(...) oder
+//   color(srgb ...). Statt das zu raten, lässt ein 1×1-Canvas den
+//   Browser selbst malen; ausgelesen werden dann schlichte sRGB-Bytes.
+function paletteFarbe(name, ersatz) {
+
+    const probe = document.createElement("span");
+
+    probe.style.cssText = `position:absolute;visibility:hidden;color:var(${name})`;
+    document.body.appendChild(probe);
+
+    const wert = getComputedStyle(probe).color;
+
+    probe.remove();
+
+    const flaeche = document.createElement("canvas");
+    flaeche.width = 1;
+    flaeche.height = 1;
+
+    const stift = flaeche.getContext("2d", { willReadFrequently: true });
+
+    if (!stift) {
+        return new THREE.Color(ersatz);
+    }
+
+    stift.fillStyle = ersatz;
+    stift.fillStyle = wert; // unverständlich? dann bleibt der Ersatz stehen
+    stift.fillRect(0, 0, 1, 1);
+
+    const [r, g, b] = stift.getImageData(0, 0, 1, 1).data;
+
+    // Die Bytes sind sRGB; three.js rechnet intern linear.
+    return new THREE.Color().setRGB(r / 255, g / 255, b / 255, THREE.SRGBColorSpace);
+
+}
+
+// sRGB -> linear, als Tabelle. Rhino speichert Farben als 0-255 pro
+// Kanal, also in sRGB; der Loader reicht sie als v/255 weiter, und
+// three.js hält das für lineare Werte. Mitteltöne kämen dadurch zu
+// hell heraus - ein graues Mauerwerk erscheint fast weiss, und eine
+// Punktwolke verliert ihre Farbe ins Milchige. Nur 256 verschiedene
+// Werte sind möglich, deshalb eine Tabelle statt Math.pow je Punkt:
+// bei einer Wolke mit Millionen Punkten macht das den Unterschied.
+const SRGB_LINEAR = new Float32Array(256);
+
+for (let i = 0; i < 256; i += 1) {
+    const c = i / 255;
+    SRGB_LINEAR[i] = c < 0.04045 ? c * 0.0773993808 : Math.pow(c * 0.9478672986 + 0.0521327014, 2.4);
+}
+
+function linearisieren(wert) {
+    return SRGB_LINEAR[Math.min(255, Math.max(0, Math.round(wert * 255)))];
+}
+
+// Farben geradeziehen (siehe SRGB_LINEAR) und dem Standardmaterial
+// des Lesers das Metallische nehmen: es kommt mit metalness 0.8, was
+// ohne Umgebungsbild (und das hat eine 3dm-Datei selten) wie ein
+// stumpfer Spiegel aussieht. Rhino selbst zeigt in "Schattiert" mattes
+// Weiss - das ist auch hier die bessere Vorgabe. Objekte mit einem
+// echten Rhino-Material behalten ihres.
+//
+// Materialien und Geometrien sind im Baum mehrfach verwendet (der
+// Leser fasst gleiche zusammen) - deshalb jedes nur einmal anfassen,
+// sonst würde zweimal umgerechnet.
+function farbenRichten(objekt) {
+
+    const erledigt = new Set();
+
+    objekt.traverse(knoten => {
+
+        const materialien = Array.isArray(knoten.material)
+            ? knoten.material
+            : (knoten.material ? [knoten.material] : []);
+
+        materialien.forEach(material => {
+
+            if (erledigt.has(material)) {
+                return;
+            }
+
+            erledigt.add(material);
+
+            material.color?.convertSRGBToLinear();
+            material.emissive?.convertSRGBToLinear();
+            material.specularColor?.convertSRGBToLinear();
+
+            if (material.name === THREE.Loader.DEFAULT_MATERIAL_NAME) {
+                material.metalness = 0.05;
+                material.roughness = 0.75;
+            }
+
+            material.needsUpdate = true;
+
+        });
+
+        const farben = knoten.geometry?.getAttribute("color");
+
+        if (!farben || erledigt.has(farben) || !(farben.array instanceof Float32Array)) {
+            return;
+        }
+
+        erledigt.add(farben);
+
+        const werte = farben.array;
+
+        for (let i = 0; i < werte.length; i += 1) {
+            werte[i] = linearisieren(werte[i]);
+        }
+
+        farben.needsUpdate = true;
+
+    });
+
+}
+
+// Geometrien, Materialien und Texturen eines Teilbaums freigeben. Bei
+// einer Punktwolke mit Millionen Punkten hängen daran etliche
+// Megabyte Grafikspeicher - ohne das bliebe jedes einmal geöffnete
+// Modell bis zum Neuladen der Seite liegen.
+function verwerfen(objekt) {
+
+    objekt.traverse(knoten => {
+
+        knoten.geometry?.dispose();
+
+        const materialien = Array.isArray(knoten.material)
+            ? knoten.material
+            : (knoten.material ? [knoten.material] : []);
+
+        materialien.forEach(material => {
+
+            Object.values(material).forEach(wert => {
+                if (wert && wert.isTexture) {
+                    wert.dispose();
+                }
+            });
+
+            material.dispose();
+
+        });
+
+    });
+
+}
+
+/**
+ * Baut einen Betrachter in das übergebene Element.
+ *
+ * Rückgabe: ein kleines Steuerpult (modellSetzen, leeren,
+ * ansichtZuruecksetzen, punktgroesseSetzen, ebeneSetzen, vorschauBild,
+ * zerstoeren).
+ */
+export function betrachterErzeugen(buehne) {
+
+    const szene = new THREE.Scene();
+    szene.background = paletteFarbe("--bg", "#f5f2ec");
+
+    // preserveDrawingBuffer, damit sich aus dem Bild später ein
+    // Vorschaubild für die Übersicht abgreifen lässt.
+    const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    buehne.appendChild(renderer.domElement);
+
+    const kamera = new THREE.PerspectiveCamera(45, 1, 0.1, 1000);
+    kamera.up.set(0, 0, 1); // Rhino-Welt: Z zeigt nach oben
+
+    const steuerung = new OrbitControls(kamera, renderer.domElement);
+    steuerung.enableDamping = true;
+    steuerung.dampingFactor = 0.08;
+    steuerung.screenSpacePanning = true;
+
+    // Grundlicht aus der Szene, dazu eine Lampe, die an der Kamera
+    // hängt. So ist alles beleuchtet, egal von welcher Seite man
+    // schaut - bei einem Aufmass ohne gepflegte Materialien ist das
+    // mehr wert als eine schöne Lichtstimmung.
+    szene.add(new THREE.HemisphereLight(0xffffff, 0x9a958c, 1.0));
+    szene.add(new THREE.AmbientLight(0xffffff, 0.2));
+
+    // Schräg von links oben statt frontal: genau von vorn beleuchtet
+    // sehen weisse Flächen alle gleich hell aus, und ein Modell ohne
+    // Materialien verliert seine Kanten.
+    const stirnlampe = new THREE.DirectionalLight(0xffffff, 1.3);
+    stirnlampe.position.set(-0.45, 0.75, 0.5);
+    kamera.add(stirnlampe);
+    szene.add(kamera);
+
+    let gitter = null;
+    let modell = null;
+    let radius = 1;
+    let kasten = null; // Masskasten des Modells, schon um die Mitte zentriert
+    let schleife = 0;
+
+    // --- Zeichnen ---
+
+    function groesseAngepasst() {
+
+        const breite = buehne.clientWidth || 1;
+        const hoehe = buehne.clientHeight || 1;
+
+        renderer.setSize(breite, hoehe, false);
+        kamera.aspect = breite / hoehe;
+        kamera.updateProjectionMatrix();
+
+    }
+
+    const beobachter = new ResizeObserver(groesseAngepasst);
+    beobachter.observe(buehne);
+    groesseAngepasst();
+
+    function zeichnen() {
+
+        schleife = requestAnimationFrame(zeichnen);
+
+        // Nichts zeichnen, wenn es niemand sieht: Tab im Hintergrund,
+        // oder der Betrachter ist zu (dann hat die Bühne keine Breite,
+        // weil die Seite ihn auf display:none stellt). Der Betrachter
+        // bleibt zwischen zwei Modellen bestehen - ohne das hier liefe
+        // er den Rest des Besuchs im Leerlauf weiter.
+        if (document.hidden || !buehne.clientWidth) {
+            return;
+        }
+
+        steuerung.update();
+        renderer.render(szene, kamera);
+
+    }
+
+    zeichnen();
+
+    // --- Ansicht ---
+
+    // Blickrichtung der Grundansicht: schräg von vorn oben, wie man
+    // ein Haus auf einem Plan anschaut.
+    const BLICK = new THREE.Vector3(0.9, -1, 0.65).normalize();
+
+    // Kamera so weit weg stellen, dass das ganze Modell knapp ins Bild
+    // passt - in der Breite wie in der Höhe.
+    //
+    // Nicht über die Umkugel rechnen: deren Halbmesser ist die halbe
+    // Raumdiagonale, und bei einem flachen, breiten Gebäude ist die
+    // deutlich grösser als das, was man tatsächlich sieht - das Modell
+    // läge dann verloren in der Mitte. Stattdessen die acht Ecken des
+    // Masskastens durchrechnen und je Ecke fragen, wie weit die Kamera
+    // zurück muss, damit sie gerade noch ins Bild fällt.
+    function abstandFuerKasten(senkrecht, waagrecht) {
+
+        if (!kasten) {
+            return Math.max(radius / Math.sin(senkrecht / 2), radius / Math.sin(waagrecht / 2)) * 1.1;
+        }
+
+        const vorne = BLICK.clone().negate();
+        const rechts = new THREE.Vector3().crossVectors(vorne, kamera.up).normalize();
+        const oben = new THREE.Vector3().crossVectors(rechts, vorne);
+
+        const tanW = Math.tan(waagrecht / 2);
+        const tanS = Math.tan(senkrecht / 2);
+
+        let noetig = 0;
+
+        for (let i = 0; i < 8; i += 1) {
+
+            const ecke = new THREE.Vector3(
+                i & 1 ? kasten.max.x : kasten.min.x,
+                i & 2 ? kasten.max.y : kasten.min.y,
+                i & 4 ? kasten.max.z : kasten.min.z
+            );
+
+            const tiefe = ecke.dot(vorne);
+
+            noetig = Math.max(
+                noetig,
+                Math.abs(ecke.dot(rechts)) / tanW - tiefe,
+                Math.abs(ecke.dot(oben)) / tanS - tiefe
+            );
+
+        }
+
+        return Math.max(noetig, radius * 0.5) * 1.06;
+
+    }
+
+    function ansichtZuruecksetzen() {
+
+        const senkrecht = (kamera.fov * Math.PI) / 180;
+        const waagrecht = 2 * Math.atan(Math.tan(senkrecht / 2) * kamera.aspect);
+
+        const abstand = abstandFuerKasten(senkrecht, waagrecht);
+
+        kamera.position.copy(BLICK.clone().multiplyScalar(abstand));
+
+        // Nah- und Fernebene am Modell ausrichten: zu grosszügig gewählt,
+        // und die Tiefenwerte werden grob (Flächen flackern ineinander).
+        kamera.near = Math.max(abstand / 2000, 1e-4);
+        kamera.far = abstand + radius * 20;
+        kamera.updateProjectionMatrix();
+
+        steuerung.target.set(0, 0, 0);
+        steuerung.update();
+
+    }
+
+    // --- Modell ---
+
+    function leeren() {
+
+        if (gitter) {
+            szene.remove(gitter);
+            gitter.geometry.dispose();
+            gitter.material.dispose();
+            gitter = null;
+        }
+
+        if (modell) {
+            szene.remove(modell);
+            verwerfen(modell);
+            modell = null;
+        }
+
+        kasten = null;
+
+    }
+
+    // Bodenraster unter dem Modell. GridHelper liegt von Haus aus in
+    // der XZ-Ebene; in einer Z-oben-Welt muss es aufgestellt werden.
+    function gitterBauen(groesse, tiefe) {
+
+        const weite = Math.max(groesse.x, groesse.y) * 1.6 || 1;
+
+        gitter = new THREE.GridHelper(
+            weite,
+            20,
+            paletteFarbe("--text-leise", "#8b918c"),
+            paletteFarbe("--border", "#dcdbd5")
+        );
+
+        gitter.material.transparent = true;
+        gitter.material.opacity = 0.5;
+        gitter.rotation.x = Math.PI / 2;
+        gitter.position.z = tiefe;
+
+        szene.add(gitter);
+
+    }
+
+    /**
+     * Hängt ein geladenes Modell in die Szene, zentriert es und richtet
+     * die Kamera darauf aus. Gibt zurück, was in der Datei steckt -
+     * Objektzahl, Punkte, Dreiecke, Ebenen und die Masse.
+     */
+    function modellSetzen(objekt) {
+
+        leeren();
+        farbenRichten(objekt);
+
+        const gemessen = new THREE.Box3().setFromObject(objekt);
+
+        if (gemessen.isEmpty()) {
+            szene.add(objekt);
+            modell = objekt;
+            radius = 1;
+            kasten = null;
+            ansichtZuruecksetzen();
+            return { leer: true, objekte: 0, punkte: 0, dreiecke: 0, kurven: 0, ebenen: [], groesse: null };
+        }
+
+        const mitte = gemessen.getCenter(new THREE.Vector3());
+        const groesse = gemessen.getSize(new THREE.Vector3());
+
+        // Um die Mitte verschieben statt die Kamera weit hinauszusetzen.
+        objekt.position.sub(mitte);
+
+        szene.add(objekt);
+        modell = objekt;
+        radius = Math.max(groesse.length() / 2, 1e-3);
+
+        // Derselbe Kasten, nur schon um die Mitte verschoben - genau so
+        // steht das Modell jetzt in der Szene.
+        kasten = gemessen.clone().translate(mitte.clone().negate());
+
+        gitterBauen(groesse, -groesse.z / 2);
+        ansichtZuruecksetzen();
+
+        return { ...zaehlen(objekt), groesse, leer: false };
+
+    }
+
+    // Was in der Datei steckt - und welche Ebenen überhaupt Objekte
+    // haben. Nur solche landen später in der Ebenenliste; eine
+    // Rhino-Datei bringt oft Dutzende leerer Ebenen mit.
+    function zaehlen(objekt) {
+
+        const ebenenDaten = objekt.userData.layers || [];
+        const proEbene = new Map();
+
+        let objekte = 0;
+        let punkte = 0;
+        let dreiecke = 0;
+        let kurven = 0;
+
+        objekt.traverse(knoten => {
+
+            if (!knoten.isMesh && !knoten.isPoints && !knoten.isLine) {
+                return;
+            }
+
+            objekte += 1;
+
+            const anzahl = knoten.geometry?.getAttribute("position")?.count || 0;
+
+            if (knoten.isPoints) {
+                punkte += anzahl;
+            } else if (knoten.isLine) {
+                kurven += 1;
+            } else {
+                const index = knoten.geometry?.getIndex();
+                dreiecke += (index ? index.count : anzahl) / 3;
+            }
+
+            const nummer = knoten.userData?.attributes?.layerIndex;
+
+            if (typeof nummer === "number") {
+
+                if (!proEbene.has(nummer)) {
+                    proEbene.set(nummer, []);
+                }
+
+                proEbene.get(nummer).push(knoten);
+
+            }
+
+        });
+
+        const ebenen = [...proEbene.entries()]
+            .map(([nummer, knoten]) => ({
+                nummer,
+                name: ebenenDaten[nummer]?.fullPath || ebenenDaten[nummer]?.name || `Ebene ${nummer + 1}`,
+                anzahl: knoten.length,
+                // In Rhino ausgeblendete Ebenen kommen schon unsichtbar
+                // an - der Haken soll das zeigen, nicht überschreiben.
+                sichtbar: knoten.some(k => k.visible),
+                knoten
+            }))
+            .sort((a, b) => a.name.localeCompare(b.name, "de"));
+
+        return { objekte, punkte, dreiecke: Math.round(dreiecke), kurven, ebenen };
+
+    }
+
+    // Punktgrösse gilt in Bildpunkten (der Loader stellt die Punkte auf
+    // sizeAttenuation: false) - bei einem Aufmass ist das angenehmer als
+    // Punkte, die beim Zoomen anschwellen.
+    function punktgroesseSetzen(groesse) {
+
+        if (!modell) {
+            return;
+        }
+
+        const materialien = new Set();
+
+        modell.traverse(knoten => {
+            if (knoten.isPoints && knoten.material) {
+                materialien.add(knoten.material);
+            }
+        });
+
+        materialien.forEach(material => {
+            material.size = groesse;
+            material.needsUpdate = true;
+        });
+
+    }
+
+    function ebeneSetzen(ebene, sichtbar) {
+        ebene.knoten.forEach(knoten => { knoten.visible = sichtbar; });
+    }
+
+    /**
+     * Das aktuelle Bild als JPEG - wird als Vorschau neben dem Modell
+     * auf der Nextcloud abgelegt, damit die Übersicht nicht aus lauter
+     * gleichen Platzhaltern besteht.
+     */
+    function vorschauBild(breite = 640, hoehe = 400) {
+
+        renderer.render(szene, kamera);
+
+        const quelle = renderer.domElement;
+        const ziel = document.createElement("canvas");
+
+        ziel.width = breite;
+        ziel.height = hoehe;
+
+        const stift = ziel.getContext("2d");
+
+        if (!stift || !quelle.width || !quelle.height) {
+            return Promise.resolve(null);
+        }
+
+        // Mittig zuschneiden statt verzerren.
+        const faktor = Math.max(breite / quelle.width, hoehe / quelle.height);
+        const w = quelle.width * faktor;
+        const h = quelle.height * faktor;
+
+        stift.drawImage(quelle, (breite - w) / 2, (hoehe - h) / 2, w, h);
+
+        return new Promise(fertig => ziel.toBlob(fertig, "image/jpeg", 0.82));
+
+    }
+
+    function zerstoeren() {
+
+        cancelAnimationFrame(schleife);
+        beobachter.disconnect();
+        leeren();
+        steuerung.dispose();
+        renderer.dispose();
+        renderer.domElement.remove();
+
+    }
+
+    return {
+        modellSetzen,
+        leeren,
+        ansichtZuruecksetzen,
+        punktgroesseSetzen,
+        ebeneSetzen,
+        vorschauBild,
+        groesseAngepasst,
+        zerstoeren
+    };
+
+}
