@@ -227,8 +227,23 @@ export function betrachterErzeugen(buehne) {
 
     // preserveDrawingBuffer, damit sich aus dem Bild später ein
     // Vorschaubild für die Übersicht abgreifen lässt.
-    const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+    // logarithmicDepthBuffer, damit die Nahebene dicht an die Kamera
+    // darf (siehe unten) und trotzdem nichts ineinander flimmert: ein
+    // gewöhnlicher Tiefenpuffer verträgt kein Verhältnis von
+    // Nah zu Fern wie 1:1'000'000.
+    const renderer = new THREE.WebGLRenderer({
+        antialias: true,
+        preserveDrawingBuffer: true,
+        logarithmicDepthBuffer: true
+    });
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+
+    // Örtlich statt global schneiden: eine Ebene in
+    // renderer.clippingPlanes gilt für alles in der Szene, also auch
+    // für das Bodenraster - und ein halbes Raster nimmt genau die
+    // Orientierung weg, die der Schnitt geben soll. So bekommen nur
+    // die Materialien des Modells die Ebene zugewiesen.
+    renderer.localClippingEnabled = true;
     buehne.appendChild(renderer.domElement);
 
     const kamera = new THREE.PerspectiveCamera(45, 1, 0.1, 1000);
@@ -236,8 +251,14 @@ export function betrachterErzeugen(buehne) {
 
     const steuerung = new OrbitControls(kamera, renderer.domElement);
     steuerung.enableDamping = true;
-    steuerung.dampingFactor = 0.08;
+    steuerung.dampingFactor = 0.05; // kleiner = läuft länger aus
     steuerung.screenSpacePanning = true;
+
+    // Zum Mauszeiger zoomen statt zum Drehpunkt. Ohne das kommt man an
+    // ein einzelnes Objekt am Rand nie heran: die Kamera fährt immer
+    // nur auf die Mitte des Modells zu und bleibt dort stehen.
+    steuerung.zoomToCursor = true;
+    steuerung.zoomSpeed = 1.6;
 
     // Grundlicht aus der Szene, dazu eine Lampe, die an der Kamera
     // hängt. So ist alles beleuchtet, egal von welcher Seite man
@@ -258,7 +279,16 @@ export function betrachterErzeugen(buehne) {
     let modell = null;
     let radius = 1;
     let kasten = null; // Masskasten des Modells, schon um die Mitte zentriert
+    let mitte = new THREE.Vector3(); // worum das Modell verschoben wurde
     let schleife = 0;
+
+    // Laufender Kameraflug (siehe ansichtSetzen) - null, wenn keiner läuft.
+    let flug = null;
+
+    // Die eine Schnittebene, die gerade gilt. three.js schneidet damit
+    // alles in der Szene, Netze wie Punktwolken.
+    const schnittEbene = new THREE.Plane();
+    let schnitt = null; // { normale, ursprung, umgedreht }
 
     // --- Zeichnen ---
 
@@ -290,6 +320,7 @@ export function betrachterErzeugen(buehne) {
             return;
         }
 
+        flugWeiterfuehren();
         steuerung.update();
         renderer.render(szene, kamera);
 
@@ -356,14 +387,24 @@ export function betrachterErzeugen(buehne) {
 
         const abstand = abstandFuerKasten(senkrecht, waagrecht);
 
-        kamera.position.copy(BLICK.clone().multiplyScalar(abstand));
+        const ort = BLICK.clone().multiplyScalar(abstand);
 
-        // Nah- und Fernebene am Modell ausrichten: zu grosszügig gewählt,
-        // und die Tiefenwerte werden grob (Flächen flackern ineinander).
-        kamera.near = Math.max(abstand / 2000, 1e-4);
-        kamera.far = abstand + radius * 20;
+        // So nah, dass man bis an ein einzelnes Objekt heranfahren
+        // kann. Vertretbar nur dank des logarithmischen Tiefenpuffers.
+        kamera.near = Math.max(radius / 5000, 1e-5);
+        kamera.far = abstand + radius * 40;
+        kamera.fov = 45; // eine Ansicht kann ihn verstellt haben
         kamera.updateProjectionMatrix();
 
+        // Beim ersten Mal (noch kein Modell im Bild) ohne Flug, sonst
+        // sähe man das Modell von weit weg hereinfahren.
+        if (modell && kamera.position.lengthSq() > 0) {
+            flugStarten(ort, new THREE.Vector3(0, 0, 0));
+            return;
+        }
+
+        kamera.position.copy(ort);
+        kamera.up.set(0, 0, 1);
         steuerung.target.set(0, 0, 0);
         steuerung.update();
 
@@ -372,6 +413,10 @@ export function betrachterErzeugen(buehne) {
     // --- Modell ---
 
     function leeren() {
+
+        // Zuerst die Ebene von den Materialien lösen - gleich sind sie
+        // weggeräumt.
+        schnittSetzen(null);
 
         if (gitter) {
             szene.remove(gitter);
@@ -387,6 +432,9 @@ export function betrachterErzeugen(buehne) {
         }
 
         kasten = null;
+        mitte.set(0, 0, 0);
+        flug = null;
+        schnitt = null;
 
     }
 
@@ -429,11 +477,12 @@ export function betrachterErzeugen(buehne) {
             modell = objekt;
             radius = 1;
             kasten = null;
+            mitte.set(0, 0, 0);
             ansichtZuruecksetzen();
             return { leer: true, objekte: 0, punkte: 0, dreiecke: 0, kurven: 0, ebenen: [], groesse: null };
         }
 
-        const mitte = gemessen.getCenter(new THREE.Vector3());
+        gemessen.getCenter(mitte);
         const groesse = gemessen.getSize(new THREE.Vector3());
 
         // Um die Mitte verschieben statt die Kamera weit hinauszusetzen.
@@ -442,6 +491,10 @@ export function betrachterErzeugen(buehne) {
         szene.add(objekt);
         modell = objekt;
         radius = Math.max(groesse.length() / 2, 1e-3);
+
+        // Nicht ins Objekt hineinfahren, aber nah genug für Details.
+        steuerung.minDistance = radius / 2000;
+        steuerung.maxDistance = radius * 40;
 
         // Derselbe Kasten, nur schon um die Mitte verschoben - genau so
         // steht das Modell jetzt in der Szene.
@@ -576,6 +629,147 @@ export function betrachterErzeugen(buehne) {
 
     }
 
+
+    // --- Schnitt ---
+    //
+    // Eine Ebene, an der alles weggeschnitten wird, was auf der einen
+    // Seite liegt. three.js behält die Seite, in die die Normale zeigt
+    // (normale · Punkt + Abstand >= 0); Rhino denkt umgekehrt, deshalb
+    // wird die Normale beim Übernehmen gedreht. Wem die falsche Hälfte
+    // verschwindet, dem hilft "andere Seite" (umgedreht).
+    //
+    // ursprung/normale kommen in Modellkoordinaten aus der Datei; das
+    // Modell steht aber um seine Mitte verschoben in der Szene, also
+    // muss der Ursprung dieselbe Verschiebung mitmachen.
+
+    function schnittSetzen(angabe) {
+
+        schnitt = angabe;
+
+        if (angabe) {
+            schnittNachfuehren();
+        }
+
+        // Die Zahl der Ebenen steht im Shader - sie zu ändern verlangt
+        // ein needsUpdate. Die Ebene bloss zu verschieben nicht, darum
+        // fasst schnittNachfuehren() die Materialien nicht an.
+        const ebenen = angabe ? [schnittEbene] : [];
+
+        modellMaterialien().forEach(material => {
+            material.clippingPlanes = ebenen;
+            material.needsUpdate = true;
+        });
+
+    }
+
+    // Alle Materialien des Modells, jedes einmal (der Leser fasst
+    // gleiche Materialien zusammen, sie kommen also mehrfach vor).
+    function modellMaterialien() {
+
+        const gefunden = new Set();
+
+        modell?.traverse(knoten => {
+
+            const liste = Array.isArray(knoten.material)
+                ? knoten.material
+                : (knoten.material ? [knoten.material] : []);
+
+            liste.forEach(material => gefunden.add(material));
+
+        });
+
+        return gefunden;
+
+    }
+
+    // Die Ebene liegt genau dort, wo sie in der Rhino-Datei steht -
+    // nur um dieselbe Strecke verschoben wie das Modell selbst, das ja
+    // um seine Mitte zum Ursprung gerückt wurde.
+    function schnittNachfuehren() {
+
+        if (!schnitt) {
+            return;
+        }
+
+        const richtung = new THREE.Vector3(schnitt.normale.x, schnitt.normale.y, schnitt.normale.z)
+            .normalize()
+            .multiplyScalar(schnitt.umgedreht ? 1 : -1);
+
+        const punkt = new THREE.Vector3(schnitt.ursprung.x, schnitt.ursprung.y, schnitt.ursprung.z)
+            .sub(mitte);
+
+        schnittEbene.setFromNormalAndCoplanarPoint(richtung, punkt);
+
+    }
+
+    // --- Gespeicherte Ansicht anfliegen ---
+    //
+    // Nicht springen, sondern hinfahren: sonst weiss nach dem Klick
+    // niemand, wo er gelandet ist.
+
+    const FLUGDAUER = 700; // ms
+
+    // Die Z-Achse bleibt immer oben. Rhino speichert in einer Ansicht
+    // auch ihre eigene Oben-Richtung, und die ist bei einer gekippten
+    // Ansicht nicht senkrecht - übernähme man sie, stünde der Boden
+    // danach schief und das Verschieben führe in unerwartete
+    // Richtungen. Der Blickpunkt wird übernommen, die Kippung nicht.
+    function ansichtSetzen(ansicht) {
+
+        const ziel = new THREE.Vector3(ansicht.ziel.x, ansicht.ziel.y, ansicht.ziel.z).sub(mitte);
+        const ort = new THREE.Vector3(ansicht.kamera.x, ansicht.kamera.y, ansicht.kamera.z).sub(mitte);
+
+        // Nah- und Fernebene so weit stellen, dass das Modell von dort
+        // aus ganz im Bild bleibt.
+        const abstand = ort.distanceTo(ziel) + radius;
+
+        kamera.near = Math.max(radius / 5000, 1e-5);
+        kamera.far = abstand + radius * 40;
+
+        if (ansicht.blickwinkel) {
+            kamera.fov = ansicht.blickwinkel;
+        }
+
+        kamera.updateProjectionMatrix();
+
+        flugStarten(ort, ziel);
+
+    }
+
+    function flugStarten(ort, ziel) {
+
+        flug = {
+            vonOrt: kamera.position.clone(),
+            nachOrt: ort,
+            vonZiel: steuerung.target.clone(),
+            nachZiel: ziel,
+            start: performance.now()
+        };
+
+    }
+
+    function flugWeiterfuehren() {
+
+        if (!flug) {
+            return;
+        }
+
+        const anteil = Math.min((performance.now() - flug.start) / FLUGDAUER, 1);
+
+        // Weich anfahren und weich ankommen.
+        const weich = anteil < 0.5
+            ? 2 * anteil * anteil
+            : 1 - Math.pow(-2 * anteil + 2, 2) / 2;
+
+        kamera.position.lerpVectors(flug.vonOrt, flug.nachOrt, weich);
+        steuerung.target.lerpVectors(flug.vonZiel, flug.nachZiel, weich);
+
+        if (anteil >= 1) {
+            flug = null;
+        }
+
+    }
+
     function zerstoeren() {
 
         cancelAnimationFrame(schleife);
@@ -591,8 +785,10 @@ export function betrachterErzeugen(buehne) {
         modellSetzen,
         leeren,
         ansichtZuruecksetzen,
+        ansichtSetzen,
         punktgroesseSetzen,
         ebeneSetzen,
+        schnittSetzen,
         vorschauBild,
         groesseAngepasst,
         zerstoeren

@@ -5,6 +5,9 @@
    und der Betrachter, der sich darüberlegt und den ganzen Schirm
    nimmt - ein Modell braucht Platz, kein Formular daneben.
 
+   Angelegt wird hier nichts, deshalb gibt es weder Editor noch
+   Zeilenaktionen: die Kacheln sind nur zum Anklicken.
+
    Seitengerüst, Karten, Knöpfe und Felder kommen aus
    shared/theme.css; Farben ausschliesslich aus den Variablen der
    Palette (shared/farbpalette.css).
@@ -63,7 +66,7 @@
 
 .modell-text {
     flex: 1;
-    padding: 14px 16px 10px;
+    padding: 14px 16px 15px;
 }
 
 .modell-titel {
@@ -73,12 +76,6 @@
     margin: 0;
 }
 
-.modell-beschreibung {
-    font-size: 13.5px;
-    color: var(--text-muted);
-    margin: 5px 0 0;
-}
-
 .modell-meta {
     font-family: var(--font-regular);
     font-size: 11.5px;
@@ -86,36 +83,13 @@
     margin: 9px 0 0;
 }
 
-.modell-aktionen {
-    display: flex;
-    align-items: center;
-    gap: 2px;
-    padding: 6px 12px 8px;
-    border-top: 1px solid var(--surface-2);
+/* Der Nachsehen-Knopf dreht sich, solange gefragt wird. */
+.dreht .ic {
+    animation: drehen 0.9s linear infinite;
 }
 
-/* Der Griff schiebt die beiden Knöpfe nach rechts. */
-.modell-aktionen .karte-griff {
-    display: flex;
-    margin-right: auto;
-    padding: 5px;
-    color: var(--text-leise);
-    cursor: grab;
-    touch-action: none; /* sonst hijackt Touch-Scrollen die Ziehgeste */
-}
-
-.row-action {
-    min-height: 0;
-    padding: 5px;
-    background: none;
-    border: none;
-    border-radius: var(--radius-knopf);
-    color: var(--text-leise);
-}
-
-.row-action:hover {
-    background: var(--border);
-    color: var(--text);
+@keyframes drehen {
+    to { transform: rotate(360deg); }
 }
 
 .md-leer {
@@ -133,50 +107,6 @@
     font-size: 11.5px;
     color: var(--text-leise);
     margin: 20px 0 0;
-}
-
-/* ============================================================
-   Editor (gleiche Bauart wie in projekte/style.css)
-   ============================================================ */
-
-.form-group {
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-}
-
-.form-group label {
-    font-family: var(--font-regular);
-    font-size: 11.5px;
-    text-transform: uppercase;
-    letter-spacing: 1.6px;
-    color: var(--text-muted);
-    margin-top: 10px;
-}
-
-.form-group > label:first-child {
-    margin-top: 0;
-}
-
-.form-group input,
-.form-group textarea {
-    width: 100%;
-    background: var(--surface);
-}
-
-.datei-anzeige {
-    font-size: 13.5px;
-    color: var(--text-muted);
-}
-
-.form-aktionen {
-    display: flex;
-    gap: 10px;
-    margin-top: 20px;
-}
-
-.form-aktionen button {
-    flex: 1;
 }
 
 /* ============================================================
@@ -350,8 +280,9 @@ body.betrachter-offen {
     right: 0;
     bottom: 0;
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    gap: 16px;
+    gap: 10px;
     padding: 12px var(--rand);
     padding-bottom: max(12px, env(safe-area-inset-bottom));
     /* Nur die Bedienelemente sollen Klicks abfangen - der Rest der
@@ -359,12 +290,15 @@ body.betrachter-offen {
     pointer-events: none;
 }
 
-.bt-punkte {
+/* Bedienfelder im Bild: Ansicht, Schnitt, Punktgrösse. Bewusst alle
+   nebeneinander sichtbar statt in einem Menü - wer das Modell zum
+   ersten Mal sieht, soll nicht erst etwas aufklappen müssen. */
+.bt-feld {
     display: flex;
     align-items: center;
     gap: 10px;
     flex: none;
-    padding: 7px 14px;
+    padding: 6px 14px;
     font-family: var(--font-regular);
     font-size: 12px;
     color: var(--text-muted);
@@ -374,9 +308,40 @@ body.betrachter-offen {
     pointer-events: auto;
 }
 
-.bt-punkte input[type="range"] {
-    width: 110px;
+.bt-feld select {
+    padding: 3px 6px;
+    font-size: 12.5px;
+    color: var(--text);
+    background: none;
+    border: none;
+    border-radius: var(--radius-feld);
+    cursor: pointer;
+    max-width: 190px;
+}
+
+.bt-feld select:focus {
+    outline: 1px solid var(--text-leise);
+}
+
+.bt-feld input[type="range"] {
+    width: 130px;
     accent-color: var(--primaer);
+}
+
+/* Schlichter Textknopf in einer Pille ("andere Seite"). */
+.bt-textknopf {
+    min-height: 0;
+    padding: 3px 10px;
+    font-size: 12px;
+    color: var(--text-muted);
+    background: var(--surface-2);
+    border: none;
+    border-radius: 999px;
+}
+
+.bt-textknopf:hover {
+    background: var(--border);
+    color: var(--text);
 }
 
 .bt-hinweis {
@@ -412,7 +377,7 @@ body.betrachter-offen {
         gap: 8px;
     }
 
-    .bt-punkte {
+    .bt-feld {
         align-self: flex-start;
     }
 

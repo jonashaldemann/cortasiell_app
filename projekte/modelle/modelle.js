@@ -1,50 +1,47 @@
 // ============================================================
 // 3D-Modelle - Unterbereich von Projekte.
 //
-// Eine Übersicht mit Kacheln, dahinter ein Betrachter, der
-// Rhino-Dateien (.3dm) im Browser zeigt: Geometrie und Punktwolken,
-// ohne dass jemand Rhino installieren muss.
+// Reines Front-End: die App legt keine Modelle an und verwaltet keine
+// Liste, sondern schaut nach, was im Nextcloud-Ordner liegt.
 //
-// Ablage wie bei den Projekt-Anhängen: die Dateien liegen auf der
-// Nextcloud im freigegebenen Ordner, hier unter
+//     modelle/rustico-bestand.3dm      <- von Hand hineingelegt
+//     modelle/vorschau/rustico-bestand.jpg
 //
-//     modelle/<modellId>/<dateiname>.3dm
-//     modelle/<modellId>/vorschau.jpg
+// Jonas legt die Dateien im Finder ab (der Nextcloud-Client schiebt
+// sie hoch), alle anderen schauen sie an. Damit gibt es keinen Weg
+// mehr durch den Proxy nach oben - und also auch keine Obergrenze von
+// 95 MB mehr, die das Hochladen gesetzt hatte.
 //
-// Damit sind sie im TimeMachine-Backup und nur für Angemeldete
-// lesbar - wer ein Modell anschauen soll, braucht denselben Zugang
-// wie für den Rest der App. Die Beschreibungen selbst stehen in
-// modelle.json, wie alle anderen Daten (siehe shared/speicher.js).
+// Der Titel kommt aus dem Dateinamen: "rustico-bestand.3dm" wird zu
+// "Rustico Bestand". Eine Zahl am Anfang ("01_...") bestimmt die
+// Reihenfolge und erscheint nicht im Titel. Umbenennen im Finder
+// genügt also, um Beschriftung oder Reihenfolge zu ändern.
 //
-// Das Vorschaubild entsteht beim ersten Öffnen eines Modells: der
-// Betrachter gibt sein Bild als JPEG ab, das wandert neben die Datei
-// und erspart der Übersicht eine Wand aus gleichen Platzhaltern.
+// Das Einzige, was die App noch schreibt, ist das Vorschaubild: es
+// entsteht beim ersten Öffnen eines Modells aus dem Bild des
+// Betrachters und landet in modelle/vorschau/.
 //
 // three.js und rhino3dm (gut ein Megabyte) werden erst geladen, wenn
 // wirklich ein Modell geöffnet wird - siehe betrachter.js.
 // ============================================================
 
 import {
-    anhangHochladen,
     anhangHolen,
-    anhangLoeschen,
+    dateiAblegen,
+    dateinameBereinigen,
     istDemo,
-    liste,
-    neueId,
-    jetzt,
-    zustandText
+    ordnerListe
 } from "../../shared/speicher.js";
 import "../../shared/zugang.js"; // Anmeldedialog, hängt sich selbst ein
-import { verschiebbarMachen } from "../../shared/drag-reorder.js";
+import { zusatzLesen } from "./rhino-zusatz.js";
 
 const MODELL_ORDNER = "modelle";
-const VORSCHAU_NAME = "vorschau.jpg";
+const VORSCHAU_ORDNER = `${MODELL_ORDNER}/vorschau`;
 
-// Die Grenze setzt nicht Nextcloud, sondern der Weg dorthin: durch den
-// Cloudflare-Worker darf eine Anfrage höchstens 100 MB gross sein.
-// Herunterladen ist davon nicht betroffen (das läuft als Strom), nur
-// das Hochladen. Deshalb etwas Luft lassen.
-const MAX_DATEIGROESSE = 95 * 1024 * 1024;
+// Der zuletzt gesehene Stand des Ordners, damit die Übersicht sofort
+// etwas zeigt und auch ohne Netz nicht leer dasteht (die Modelle
+// selbst lassen sich dann natürlich nicht öffnen).
+const CACHE_SCHLUESSEL = "cortasiell_modelle_ordner";
 
 const ICONS_URL = new URL("../../shared/icons.svg", import.meta.url).href;
 
@@ -52,19 +49,15 @@ function icon(name, klasse = "ic ic-klein") {
     return `<svg class="${klasse}"><use href="${ICONS_URL}#${name}"></use></svg>`;
 }
 
-let modelle = []; // [{ id, titel, beschreibung, dateiPfad, ... }], sortiert
-let sammlung = null;
-let modelleDrag;
-
-// --- Editor ---
-let bearbeitetesId = null; // null = neues Modell
-let ausgewaehlteDatei = null;
+let modelle = []; // [{ id, titel, pfad, dateiName, groesse, geaendertAm, vorschauPfad }]
 
 // --- Betrachter ---
 let betrachterModul = null; // nachgeladenes ./betrachter.js
 let betrachter = null;      // dessen Steuerpult
 let offenesModell = null;
 let aktuelleEbenen = [];
+let aktuelleAnsichten = [];  // gespeicherte Ansichten aus der Datei
+let aktuelleSchnitte = [];   // drei eigene + die aus der Datei
 
 // Jeder Ladevorgang bekommt eine Marke. Wer nach einem await merkt,
 // dass inzwischen ein anderes Modell dran ist (oder der Betrachter zu),
@@ -74,7 +67,7 @@ let ladeMarke = 0;
 
 // Vorschaubilder brauchen die Zugangsdaten, haben also keine direkte
 // Adresse: einmal geholt, bleiben sie als blob: in dieser Tabelle.
-const vorschauUrls = new Map(); // dateiPfad -> blob:-Adresse
+const vorschauUrls = new Map(); // vorschauPfad -> blob:-Adresse
 
 function escapeHtml(text) {
 
@@ -120,59 +113,215 @@ function formatDatum(iso) {
 }
 
 // ------------------------------------------------------------
+// Aus Dateinamen werden Titel
+// ------------------------------------------------------------
+
+// "01_rustico-bestand.3dm" -> "Rustico Bestand"
+//
+// Grossgeschrieben wird nur, was durchgehend klein ist: so bleiben
+// "EG", "3D" oder "Nordfassade" so stehen, wie sie gemeint waren.
+function titelAusDateiname(name) {
+
+    const ohneEndung = name.replace(/\.3dm$/i, "");
+    const ohneNummer = ohneEndung.replace(/^\d+[\s._-]+/, "");
+
+    const woerter = ohneNummer
+        .replace(/[_-]+/g, " ")
+        .replace(/\s+/g, " ")
+        .trim()
+        .split(" ")
+        .map(wort => (wort === wort.toLowerCase() ? wort.charAt(0).toUpperCase() + wort.slice(1) : wort));
+
+    return woerter.join(" ") || ohneEndung;
+
+}
+
+// Kennung eines Modells - steckt in der Adresse (#...) und benennt das
+// Vorschaubild. Aus dem Pfad abgeleitet, damit sie stabil bleibt und
+// ein verschickter Link morgen noch dasselbe Modell zeigt.
+function idAusPfad(pfad) {
+
+    const ohne = pfad
+        .replace(new RegExp(`^${MODELL_ORDNER}/`), "")
+        .replace(/\.3dm$/i, "")
+        .replace(/\//g, "__"); // aus einem Unterordner wird ein Teil des Namens
+
+    // dateinameBereinigen macht daraus etwas, das als Dateiname und in
+    // einer Adresse gleichermassen unverfänglich ist (Umlaute
+    // übersetzt, alles Übrige ausser A-Z a-z 0-9 . _ - zu "_").
+    return dateinameBereinigen(ohne) || "modell";
+
+}
+// ------------------------------------------------------------
+// Den Ordner ansehen
+// ------------------------------------------------------------
+
+// Alles, was nach einem Modell aussieht. Flach ist der Normalfall;
+// zusätzlich wird eine Ebene tiefer nachgesehen, damit Modelle aus der
+// Zeit, als die App noch selbst hochlud (modelle/<id>/datei.3dm), nicht
+// unsichtbar werden. Solange der Ordner flach bleibt, kostet das
+// nichts - dann gibt es keine Unterordner zu durchsuchen.
+async function modelleAusOrdner() {
+
+    const oben = await ordnerListe(MODELL_ORDNER);
+    const dateien = oben.filter(e => !e.istOrdner);
+
+    const unterordner = oben.filter(e => e.istOrdner && e.name !== "vorschau");
+
+    for (const ordner of unterordner) {
+        const drin = await ordnerListe(ordner.pfad);
+        dateien.push(...drin.filter(e => !e.istOrdner));
+    }
+
+    return dateien
+        .filter(e => /\.3dm$/i.test(e.name))
+        .map(e => {
+
+            const id = idAusPfad(e.pfad);
+
+            return {
+                id,
+                titel: titelAusDateiname(e.name),
+                pfad: e.pfad,
+                dateiName: e.name,
+                groesse: e.groesse,
+                geaendertAm: e.geaendertAm,
+                vorschauPfad: `${VORSCHAU_ORDNER}/${id}.jpg`
+            };
+
+        })
+        .sort((a, b) => a.pfad.localeCompare(b.pfad, "de", { numeric: true }));
+
+}
+
+function cacheLesen() {
+
+    try {
+        return JSON.parse(localStorage.getItem(CACHE_SCHLUESSEL) || "[]");
+    } catch (fehler) {
+        return [];
+    }
+
+}
+
+function cacheSchreiben(liste) {
+
+    try {
+        localStorage.setItem(CACHE_SCHLUESSEL, JSON.stringify(liste));
+    } catch (fehler) {
+        console.warn("Zwischenspeicher voll:", fehler);
+    }
+
+}
+
+let laeuftGerade = false;
+
+async function aktualisieren(sichtbarMelden = true) {
+
+    if (laeuftGerade) {
+        return;
+    }
+
+    laeuftGerade = true;
+
+    const knopf = document.getElementById("aktualisierenKnopf");
+    knopf.classList.add("dreht");
+
+    try {
+
+        modelle = await modelleAusOrdner();
+        cacheSchreiben(modelle);
+
+        renderListe();
+        statusAnzeigen(istDemo()
+            ? "Nicht angemeldet – 3D-Modelle brauchen die Anmeldung an der Nextcloud"
+            : `${formatAnzahl(modelle.length)} ${modelle.length === 1 ? "Modell" : "Modelle"} im Ordner «${MODELL_ORDNER}» · Nextcloud`);
+
+        verlaufBeachten();
+
+    } catch (fehler) {
+
+        console.warn("Ordner nicht lesbar:", fehler);
+
+        if (sichtbarMelden) {
+            statusAnzeigen(fehler.message === "ANMELDUNG"
+                ? "Passwort stimmt nicht – unter ⚙ neu eingeben"
+                : "Nicht erreichbar – zeigt den zuletzt geladenen Stand");
+        }
+
+    } finally {
+
+        laeuftGerade = false;
+        knopf.classList.remove("dreht");
+
+    }
+
+}
+
+function statusAnzeigen(text) {
+    document.getElementById("modelleStatus").textContent = text;
+}
+
+// ------------------------------------------------------------
 // Übersicht
 // ------------------------------------------------------------
 
 function init() {
 
-    document.getElementById("hilfeMaxGroesse").textContent = formatGroesse(MAX_DATEIGROESSE);
-    document.getElementById("editorHinweis").textContent =
-        `Rhino-Datei (.3dm), bis ${formatGroesse(MAX_DATEIGROESSE)}. Beim Speichern in Rhino nicht «Klein speichern» wählen, sonst fehlen die Netze.`;
-
-    modelleDrag = verschiebbarMachen({
-        container: document.getElementById("modelleRaster"),
-        itemSelector: ".modell-karte",
-        griffSelector: ".karte-griff",
-        onDrop: reihenfolgeGespeichert
-    });
-
-    document.getElementById("inputDatei").addEventListener("change", event => {
-        ausgewaehlteDatei = event.target.files[0] || null;
-        renderDateiAnzeige();
-    });
+    document.getElementById("aktualisierenKnopf")
+        .addEventListener("click", () => aktualisieren());
 
     document.getElementById("btPunkte").addEventListener("input", event => {
         betrachter?.punktgroesseSetzen(Number(event.target.value));
     });
 
-    window.addEventListener("popstate", verlaufBeachten);
+    document.getElementById("btAnsicht").addEventListener("change", event => {
 
-    sammlung = liste("modelle");
+        const wahl = event.target.value;
 
-    sammlung.beiAenderung((eintraege, zustand) => {
-
-        modelle = [...eintraege].sort((a, b) => (a.reihenfolge ?? 0) - (b.reihenfolge ?? 0));
-
-        // Während einer Ziehgeste nicht neu zeichnen - das würde den
-        // Knoten unter dem Finger per innerHTML zerstören.
-        if (!modelleDrag.istAktiv()) {
-            renderListe();
+        if (wahl === "") {
+            betrachter?.ansichtZuruecksetzen();
+            return;
         }
 
-        statusAnzeigen(zustand);
-        verlaufBeachten();
+        betrachter?.ansichtSetzen(aktuelleAnsichten[Number(wahl)]);
 
     });
 
-    sammlung.start();
+    document.getElementById("btSchnitt").addEventListener("change", event => {
+        schnittWaehlen(event.target.value);
+    });
 
-}
+    document.getElementById("btSchnittDrehen").addEventListener("click", () => {
 
-function statusAnzeigen(zustand) {
+        if (!gewaehlterSchnitt) {
+            return;
+        }
 
-    document.getElementById("modelleStatus").textContent = istDemo()
-        ? zustandText(zustand)
-        : `${zustandText(zustand)} · Nextcloud`;
+        gewaehlterSchnitt.umgedreht = !gewaehlterSchnitt.umgedreht;
+        betrachter?.schnittSetzen(gewaehlterSchnitt);
+
+    });
+
+    window.addEventListener("popstate", verlaufBeachten);
+
+    // Modelle ändern sich selten - statt im Takt zu fragen, wird beim
+    // Zurückkommen auf den Tab und von Hand nachgesehen.
+    document.addEventListener("visibilitychange", () => {
+        if (document.visibilityState === "visible") {
+            aktualisieren(false);
+        }
+    });
+
+    window.addEventListener("online", () => aktualisieren(false));
+
+    // Erst der zuletzt bekannte Stand, damit die Seite nicht leer
+    // beginnt - dann nachsehen, was wirklich im Ordner liegt.
+    modelle = cacheLesen();
+    renderListe();
+    statusAnzeigen("Lädt…");
+
+    aktualisieren();
 
 }
 
@@ -183,11 +332,12 @@ function renderListe() {
     if (modelle.length === 0) {
 
         raster.innerHTML = `
-            <p class="md-leer">
+            <div class="md-leer">
                 ${istDemo()
-                    ? "Noch nichts da – und im Demomodus lässt sich auch nichts laden. Für 3D-Modelle braucht es die Anmeldung an der Nextcloud (Zahnrad oben)."
-                    : "Noch keine Modelle. Oben rechts eine Rhino-Datei hinzufügen."}
-            </p>
+                    ? "Für die 3D-Modelle braucht es die Anmeldung an der Nextcloud (Zahnrad oben)."
+                    : `Noch keine Modelle. Rhino-Dateien (<b>.3dm</b>) in den Nextcloud-Ordner
+                       <b>${MODELL_ORDNER}</b> legen – sie erscheinen hier von selbst.`}
+            </div>
         `;
 
         return;
@@ -202,35 +352,27 @@ function renderListe() {
 
 function renderKarte(m) {
 
-    const vorhandene = m.vorschauPfad ? vorschauUrls.get(m.vorschauPfad) : null;
+    const vorhandene = vorschauUrls.get(m.vorschauPfad);
 
     const bild = vorhandene
         ? `<img src="${vorhandene}" alt="">`
         : `<span class="modell-platzhalter">${icon("modell", "ic ic-gross")}</span>`;
 
-    const zeile = [m.dateiName, formatGroesse(m.groesse), formatDatum(m.hochgeladenAm)]
+    const zeile = [m.dateiName, formatGroesse(m.groesse), formatDatum(m.geaendertAm)]
         .filter(Boolean)
         .join(" · ");
 
     return `
-        <article class="modell-karte" data-id="${m.id}" onclick="window.modellOeffnen('${m.id}')">
+        <article class="modell-karte" data-id="${escapeHtml(m.id)}"
+                 onclick="window.modellOeffnen('${escapeHtml(m.id)}')">
 
-            <div class="modell-bild" ${m.vorschauPfad ? `data-vorschau="${escapeHtml(m.vorschauPfad)}"` : ""}>
+            <div class="modell-bild" data-vorschau="${escapeHtml(m.vorschauPfad)}">
                 ${bild}
             </div>
 
             <div class="modell-text">
                 <h3 class="modell-titel">${escapeHtml(m.titel)}</h3>
-                ${m.beschreibung ? `<p class="modell-beschreibung">${escapeHtml(m.beschreibung)}</p>` : ""}
                 <p class="modell-meta">${escapeHtml(zeile)}</p>
-            </div>
-
-            <div class="modell-aktionen">
-                <span class="karte-griff" title="Zum Verschieben ziehen">${icon("griff")}</span>
-                <button type="button" class="row-action" title="Angaben bearbeiten"
-                        onclick="event.stopPropagation(); window.modellBearbeiten('${m.id}')">${icon("einstellungen")}</button>
-                <button type="button" class="row-action" title="Löschen"
-                        onclick="event.stopPropagation(); window.modellLoeschen('${m.id}')">${icon("papierkorb")}</button>
             </div>
 
         </article>
@@ -240,16 +382,16 @@ function renderKarte(m) {
 
 // Vorschaubilder nachreichen. Sie liegen hinter den Zugangsdaten, also
 // holt sie der Browser nicht von allein - jedes wird einmal geholt und
-// bleibt danach als blob: in vorschauUrls.
+// bleibt danach als blob: in vorschauUrls. Fehlt eines, bleibt der
+// Platzhalter stehen; es entsteht beim ersten Öffnen des Modells.
 async function vorschauenNachladen() {
 
-    const offene = modelle.filter(m => m.vorschauPfad && !vorschauUrls.has(m.vorschauPfad));
+    const offene = modelle.filter(m => !vorschauUrls.has(m.vorschauPfad));
 
     for (const m of offene) {
 
-        // Sofort vormerken: zeichnet die Liste gleich noch einmal neu
-        // (ein Abgleich kann jederzeit eintreffen), soll dasselbe Bild
-        // nicht ein zweites Mal geholt werden.
+        // Sofort vormerken, damit dasselbe Bild nicht ein zweites Mal
+        // geholt wird, wenn gleich neu gezeichnet wird.
         vorschauUrls.set(m.vorschauPfad, "");
 
         try {
@@ -267,231 +409,15 @@ async function vorschauenNachladen() {
 
         } catch (fehler) {
 
-            // Fehlt die Vorschau, bleibt der Platzhalter stehen - das
-            // ist kein Grund, die Übersicht mit Meldungen zu fluten.
-            // Der leere Eintrag von oben bleibt stehen - der
-            // Platzhalter tut es auch, und es wird nicht in jeder
-            // Runde neu versucht.
-            console.warn("Vorschau nicht ladbar:", m.vorschauPfad, fehler);
-
-        }
-
-    }
-
-}
-
-function reihenfolgeGespeichert(neueReihenfolge) {
-
-    sammlung.setzenMehrere(
-        neueReihenfolge
-            .map((id, i) => {
-                const vorhanden = modelle.find(m => m.id === id);
-                return vorhanden ? { ...vorhanden, reihenfolge: i } : null;
-            })
-            .filter(Boolean)
-    );
-
-    modelle.sort((a, b) => neueReihenfolge.indexOf(a.id) - neueReihenfolge.indexOf(b.id));
-
-}
-
-// ------------------------------------------------------------
-// Editor
-// ------------------------------------------------------------
-
-function neuesModell() {
-
-    bearbeitetesId = null;
-    ausgewaehlteDatei = null;
-
-    document.getElementById("editorTitel").textContent = "Modell hinzufügen";
-    document.getElementById("inputTitel").value = "";
-    document.getElementById("inputBeschreibung").value = "";
-    document.getElementById("inputDatei").value = "";
-
-    renderDateiAnzeige();
-
-    document.getElementById("editorOverlay").classList.remove("hidden");
-
-}
-
-function modellBearbeiten(id) {
-
-    const m = modelle.find(e => e.id === id);
-
-    if (!m) {
-        return;
-    }
-
-    bearbeitetesId = id;
-    ausgewaehlteDatei = null;
-
-    document.getElementById("editorTitel").textContent = "Modell bearbeiten";
-    document.getElementById("inputTitel").value = m.titel || "";
-    document.getElementById("inputBeschreibung").value = m.beschreibung || "";
-    document.getElementById("inputDatei").value = "";
-
-    renderDateiAnzeige();
-
-    document.getElementById("editorOverlay").classList.remove("hidden");
-
-}
-
-function renderDateiAnzeige() {
-
-    const anzeige = document.getElementById("dateiAnzeige");
-    const bestehend = modelle.find(m => m.id === bearbeitetesId);
-
-    if (ausgewaehlteDatei) {
-        anzeige.textContent = `Neu: ${ausgewaehlteDatei.name} (${formatGroesse(ausgewaehlteDatei.size)})`;
-        return;
-    }
-
-    anzeige.textContent = bestehend?.dateiName
-        ? `Zurzeit: ${bestehend.dateiName} (${formatGroesse(bestehend.groesse)}) – eine neue Datei ersetzt sie.`
-        : "Noch keine Datei gewählt.";
-
-}
-
-function schliesseEditor() {
-    document.getElementById("editorOverlay").classList.add("hidden");
-}
-
-async function modellSpeichern() {
-
-    const titel = document.getElementById("inputTitel").value.trim();
-    const beschreibung = document.getElementById("inputBeschreibung").value.trim();
-
-    if (!titel) {
-        alert("Bitte einen Titel eingeben.");
-        return;
-    }
-
-    const bestehend = modelle.find(m => m.id === bearbeitetesId);
-
-    if (!bestehend && !ausgewaehlteDatei) {
-        alert("Bitte eine Rhino-Datei (.3dm) wählen.");
-        return;
-    }
-
-    if (ausgewaehlteDatei && !/\.3dm$/i.test(ausgewaehlteDatei.name)) {
-        alert("Es lassen sich nur Rhino-Dateien (.3dm) hochladen.");
-        return;
-    }
-
-    if (ausgewaehlteDatei && ausgewaehlteDatei.size > MAX_DATEIGROESSE) {
-        alert(`Die Datei ist ${formatGroesse(ausgewaehlteDatei.size)} gross – mehr als ${formatGroesse(MAX_DATEIGROESSE)} lässt der Proxy nicht durch.\n\nBei einer Punktwolke hilft es, sie in Rhino auszudünnen.`);
-        return;
-    }
-
-    const id = bearbeitetesId || neueId();
-    const knopf = document.getElementById("speichernKnopf");
-
-    const daten = { titel, beschreibung };
-
-    if (!bearbeitetesId) {
-        daten.reihenfolge = modelle.length;
-        daten.erstelltAm = jetzt();
-    }
-
-    if (ausgewaehlteDatei) {
-
-        knopf.disabled = true;
-        knopf.textContent = `Wird hochgeladen (${formatGroesse(ausgewaehlteDatei.size)})…`;
-
-        let ergebnis;
-
-        try {
-            ergebnis = await anhangHochladen(id, ausgewaehlteDatei, MODELL_ORDNER);
-        } catch (fehler) {
-
-            knopf.disabled = false;
-            knopf.textContent = "Speichern";
-
-            alert(fehler.message === "ANMELDUNG"
-                ? "Für 3D-Modelle braucht es die Anmeldung an der Nextcloud (Zahnrad oben). Es wurde nichts gespeichert."
-                : "Die Datei konnte nicht hochgeladen werden: " + fehler.message + "\nEs wurde nichts gespeichert.");
-
-            return;
-
-        }
-
-        knopf.disabled = false;
-        knopf.textContent = "Speichern";
-
-        // Erst wenn die neue Datei oben liegt, die alte wegräumen - und
-        // nur, wenn sie wirklich eine andere ist (gleicher Dateiname =
-        // gleicher Pfad, die wurde gerade überschrieben).
-        if (bestehend?.dateiPfad && bestehend.dateiPfad !== ergebnis.pfad) {
-
-            try {
-                await anhangLoeschen(bestehend.dateiPfad);
-            } catch (fehler) {
-                console.warn("Alte Modelldatei blieb liegen:", fehler);
+            // Eine fehlende Vorschau ist der Normalfall bei einem neu
+            // abgelegten Modell - kein Grund für eine Meldung.
+            if (fehler.message !== "NICHT_GEFUNDEN") {
+                console.warn("Vorschau nicht ladbar:", m.vorschauPfad, fehler);
             }
 
         }
 
-        // Die Vorschau zeigt das alte Modell - weg damit, beim nächsten
-        // Öffnen entsteht eine neue.
-        if (bestehend?.vorschauPfad) {
-
-            try {
-                await anhangLoeschen(bestehend.vorschauPfad);
-            } catch (fehler) {
-                console.warn("Alte Vorschau blieb liegen:", fehler);
-            }
-
-            vorschauUrls.delete(bestehend.vorschauPfad);
-            daten.vorschauPfad = undefined;
-
-        }
-
-        daten.dateiPfad = ergebnis.pfad;
-        daten.dateiName = ergebnis.name;
-        daten.groesse = ausgewaehlteDatei.size;
-        daten.hochgeladenAm = jetzt();
-
     }
-
-    sammlung.aendern(id, daten);
-
-    schliesseEditor();
-
-}
-
-async function modellLoeschen(id) {
-
-    const m = modelle.find(e => e.id === id);
-
-    if (!m) {
-        return;
-    }
-
-    if (!confirm(`"${m.titel}" löschen? Die Datei auf der Nextcloud wird mitgelöscht – das lässt sich hier nicht rückgängig machen.`)) {
-        return;
-    }
-
-    // Den ganzen Ordner des Modells entfernen, damit weder Datei noch
-    // Vorschau zurückbleiben.
-    try {
-        await anhangLoeschen(`${MODELL_ORDNER}/${id}`);
-    } catch (fehler) {
-
-        if (fehler.message === "ANMELDUNG") {
-            alert("Zum Löschen braucht es die Anmeldung an der Nextcloud (Zahnrad oben).");
-            return;
-        }
-
-        console.warn("Modellordner blieb liegen:", fehler);
-
-    }
-
-    if (m.vorschauPfad) {
-        vorschauUrls.delete(m.vorschauPfad);
-    }
-
-    sammlung.loeschen(id);
 
 }
 
@@ -534,12 +460,10 @@ function verlaufBeachten() {
 
     const m = modelle.find(e => e.id === id);
 
-    // Beim Direktaufruf einer Adresse mit #id sind die Daten oft noch
-    // nicht da - dann passiert hier nichts, und der nächste Abgleich
-    // ruft uns erneut auf.
-    // Ein Eintrag ohne Datei (etwa, weil das Hochladen abgebrochen
-    // wurde) hat nichts zu zeigen.
-    if (m?.dateiPfad) {
+    // Beim Direktaufruf einer Adresse mit #id ist der Ordner oft noch
+    // nicht gelesen - dann passiert hier nichts, und der Abgleich ruft
+    // uns gleich nochmals auf.
+    if (m) {
         betrachterZeigen(m);
     }
 
@@ -587,6 +511,9 @@ async function betrachterZeigen(m) {
     document.getElementById("btHinweis").textContent = "";
     document.getElementById("btEbenen").classList.add("hidden");
     document.getElementById("btPunkteFeld").classList.add("hidden");
+    document.getElementById("btAnsichtFeld").classList.add("hidden");
+    document.getElementById("btSchnittFeld").classList.add("hidden");
+    document.getElementById("btSchnittDrehen").classList.add("hidden");
 
     ladenZeigen("Betrachter wird vorbereitet…");
 
@@ -632,9 +559,9 @@ async function betrachterZeigen(m) {
 
     try {
 
-        ladenZeigen("Datei wird geladen…");
+        ladenZeigen("Modell wird geladen…");
 
-        blob = await anhangHolen(m.dateiPfad, (geladen, gesamt) => {
+        blob = await anhangHolen(m.pfad, (geladen, gesamt) => {
 
             if (meine === ladeMarke) {
                 ladenFortschritt(geladen, gesamt);
@@ -651,7 +578,7 @@ async function betrachterZeigen(m) {
         ladenMelden(fehler.message === "ANMELDUNG"
             ? "Zum Anschauen braucht es die Anmeldung an der Nextcloud (Zahnrad oben)."
             : fehler.message === "NICHT_GEFUNDEN"
-                ? "Die Datei liegt nicht mehr auf der Nextcloud."
+                ? "Die Datei liegt nicht mehr im Ordner. Oben rechts nachsehen lassen."
                 : "Die Datei konnte nicht geladen werden: " + fehler.message);
 
         return;
@@ -663,12 +590,23 @@ async function betrachterZeigen(m) {
     }
 
     let objekt;
+    let zusatz = { schnitte: [], ansichten: [] };
 
     try {
 
         ladenZeigen("Rhino-Datei wird ausgepackt…");
 
-        objekt = await betrachterModul.rhinoDateiLesen(await blob.arrayBuffer());
+        const puffer = await blob.arrayBuffer();
+
+        // Reihenfolge ist hier wichtig: der Rhino3dmLoader schiebt den
+        // Puffer mit postMessage(..., [buffer]) in seinen Worker und
+        // ÜBERTRÄGT ihn dabei - danach ist er auf dieser Seite leer
+        // (byteLength 0). Die Zusatzangaben müssen also vorher heraus,
+        // sonst findet rhino-zusatz.js nichts und meldet trotzdem
+        // brav "keine Ansichten".
+        zusatz = await zusatzLesen(puffer);
+
+        objekt = await betrachterModul.rhinoDateiLesen(puffer);
 
     } catch (fehler) {
 
@@ -693,10 +631,15 @@ async function betrachterZeigen(m) {
     infoAnzeigen(info, objekt.userData?.warnings || []);
     ebenenlisteBauen(info.ebenen);
 
+    // Schnittebenen und gespeicherte Ansichten reicht der
+    // Rhino3dmLoader nicht durch - sie kommen aus rhino-zusatz.js
+    // (oben gelesen, bevor der Loader den Puffer übernahm).
+    ansichtenFeldBauen(zusatz.ansichten);
+    schnitteFeldBauen(zusatz.schnitte);
+
     if (info.punkte > 0) {
 
-        const feld = document.getElementById("btPunkteFeld");
-        feld.classList.remove("hidden");
+        document.getElementById("btPunkteFeld").classList.remove("hidden");
         betrachter.punktgroesseSetzen(Number(document.getElementById("btPunkte").value));
 
     }
@@ -746,6 +689,82 @@ function infoAnzeigen(info, warnungen) {
 
 }
 
+// --- Ansichten und Schnitte ---
+//
+// Beide Felder stehen offen im Bild, nicht in einem Menü: wer ein
+// Modell zum ersten Mal sieht, soll sehen, was möglich ist, ohne
+// etwas aufklappen zu müssen.
+
+let gewaehlterSchnitt = null;
+
+function ansichtenFeldBauen(ansichten) {
+
+    aktuelleAnsichten = ansichten || [];
+
+    const feld = document.getElementById("btAnsichtFeld");
+    const wahl = document.getElementById("btAnsicht");
+
+    feld.classList.toggle("hidden", aktuelleAnsichten.length === 0);
+
+    if (aktuelleAnsichten.length === 0) {
+        return;
+    }
+
+    wahl.innerHTML = `<option value="">Gesamt</option>` + aktuelleAnsichten
+        .map((a, i) => `<option value="${i}">${escapeHtml(a.name)}</option>`)
+        .join("");
+
+    wahl.value = "";
+
+}
+
+function schnitteFeldBauen(ausDatei) {
+
+    aktuelleSchnitte = ausDatei || [];
+
+    const feld = document.getElementById("btSchnittFeld");
+
+    feld.classList.toggle("hidden", aktuelleSchnitte.length === 0);
+
+    if (aktuelleSchnitte.length === 0) {
+        schnittWaehlen("");
+        return;
+    }
+
+    const wahl = document.getElementById("btSchnitt");
+
+    wahl.innerHTML = `<option value="">aus</option>` + aktuelleSchnitte
+        .map((s, i) => `<option value="${i}">${escapeHtml(s.name)}</option>`)
+        .join("");
+
+    wahl.value = "";
+
+    schnittWaehlen("");
+
+}
+
+function schnittWaehlen(wert) {
+
+    // "andere Seite" hat nur Sinn, solange ein Schnitt aktiv ist.
+    const drehen = document.getElementById("btSchnittDrehen");
+
+    if (wert === "" || !betrachter) {
+
+        gewaehlterSchnitt = null;
+        betrachter?.schnittSetzen(null);
+        drehen.classList.add("hidden");
+
+        return;
+
+    }
+
+    gewaehlterSchnitt = { ...aktuelleSchnitte[Number(wert)], umgedreht: false };
+
+    betrachter.schnittSetzen(gewaehlterSchnitt);
+    drehen.classList.remove("hidden");
+
+}
+
 function ebenenlisteBauen(ebenen) {
 
     aktuelleEbenen = ebenen || [];
@@ -781,12 +800,12 @@ function ebenenlisteBauen(ebenen) {
 
 }
 
-// Vorschaubild für die Übersicht - nur einmal pro Modell und nur im
-// angemeldeten Betrieb (im Demomodus liesse sich ohnehin nichts
-// hochladen).
+// Vorschaubild für die Übersicht - das Einzige, was dieser Bereich auf
+// die Nextcloud schreibt. Nur einmal pro Modell, und nur, wenn noch
+// keines daliegt.
 async function vorschauSichern(m, meine) {
 
-    if (m.vorschauPfad || istDemo()) {
+    if (istDemo() || vorschauUrls.get(m.vorschauPfad)) {
         return;
     }
 
@@ -806,14 +825,9 @@ async function vorschauSichern(m, meine) {
             return;
         }
 
-        const ergebnis = await anhangHochladen(
-            m.id,
-            new File([blob], VORSCHAU_NAME, { type: "image/jpeg" }),
-            MODELL_ORDNER
-        );
+        await dateiAblegen(m.vorschauPfad, new File([blob], `${m.id}.jpg`, { type: "image/jpeg" }));
 
-        vorschauUrls.set(ergebnis.pfad, URL.createObjectURL(blob));
-        sammlung.aendern(m.id, { vorschauPfad: ergebnis.pfad });
+        vorschauUrls.set(m.vorschauPfad, URL.createObjectURL(blob));
 
     } catch (fehler) {
 
@@ -827,6 +841,8 @@ async function vorschauSichern(m, meine) {
 
 // --- Ladeanzeige ---
 
+let letzteFortschrittszeit = 0;
+
 function ladenZeigen(text) {
 
     letzteFortschrittszeit = 0;
@@ -836,11 +852,8 @@ function ladenZeigen(text) {
 
 }
 
-// Die Rückmeldung kommt pro Netzpaket - bei einer 90-MB-Datei sind
-// das einige tausend Aufrufe. Höchstens zehnmal je Sekunde anfassen;
-// schneller sieht es ohnehin niemand.
-let letzteFortschrittszeit = 0;
-
+// Die Rückmeldung kommt pro Netzpaket - bei einer grossen Datei sind
+// das einige tausend Aufrufe. Höchstens zehnmal je Sekunde anfassen.
 function ladenFortschritt(geladen, gesamt) {
 
     const jetztMs = performance.now();
@@ -852,13 +865,13 @@ function ladenFortschritt(geladen, gesamt) {
 
     letzteFortschrittszeit = jetztMs;
 
-    document.getElementById("btLadenText").textContent = gesamt
-        ? `Datei wird geladen… ${formatGroesse(geladen)} von ${formatGroesse(gesamt)}`
-        : `Datei wird geladen… ${formatGroesse(geladen)}`;
+    const prozent = gesamt ? Math.min(100, Math.round((geladen / gesamt) * 100)) : 0;
 
-    document.getElementById("btBalken").style.width = gesamt
-        ? Math.round((geladen / gesamt) * 100) + "%"
-        : "0%";
+    document.getElementById("btLadenText").textContent = gesamt
+        ? `Modell wird geladen… ${prozent} % (${formatGroesse(geladen)} von ${formatGroesse(gesamt)})`
+        : `Modell wird geladen… ${formatGroesse(geladen)}`;
+
+    document.getElementById("btBalken").style.width = prozent + "%";
 
 }
 
@@ -905,13 +918,13 @@ async function modellHerunterladen() {
 
     const m = offenesModell;
 
-    if (!m?.dateiPfad) {
+    if (!m) {
         return;
     }
 
     try {
 
-        const blob = await anhangHolen(m.dateiPfad);
+        const blob = await anhangHolen(m.pfad);
         const adresse = URL.createObjectURL(blob);
         const link = document.createElement("a");
 
@@ -941,12 +954,7 @@ function hilfeSchliessen() {
 
 // Von den inline onclick-Handlern im gerenderten HTML aus erreichbar
 // (bei ES-Modulen sind Top-Level-Funktionen sonst nicht global sichtbar).
-window.neuesModell = neuesModell;
-window.modellBearbeiten = modellBearbeiten;
-window.modellLoeschen = modellLoeschen;
 window.modellOeffnen = modellOeffnen;
-window.modellSpeichern = modellSpeichern;
-window.schliesseEditor = schliesseEditor;
 window.betrachterSchliessen = betrachterSchliessen;
 window.ebenenUmschalten = ebenenUmschalten;
 window.ansichtZuruecksetzen = ansichtZuruecksetzen;

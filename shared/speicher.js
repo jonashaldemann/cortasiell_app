@@ -504,6 +504,88 @@ function demoBremse() {
 
 }
 
+// Was in einem Ordner liegt - Name, Pfad, Grösse, Änderungsdatum.
+//
+// Bewusst OHNE Anfragekörper: ein PROPFIND ohne Körper bedeutet
+// "allprop", und Nextcloud antwortet dann mit allem, was wir brauchen.
+// Das erspart die Frage, ob beide Proxys (der lokale und der
+// Cloudflare-Worker) den Körper einer PROPFIND-Anfrage durchreichen -
+// der Depth-Kopf allein genügt, und den reichen beide durch.
+//
+// Ein noch nicht angelegter Ordner ist kein Fehler, sondern leer.
+export async function ordnerListe(ordner) {
+
+    if (istDemo()) {
+        return [];
+    }
+
+    const antwort = await fetch(davUrl(ordner), {
+        method: "PROPFIND",
+        headers: kopfzeilen({ Depth: "1" }),
+        cache: "no-store"
+    });
+
+    if (antwort.status === 404) {
+        return [];
+    }
+
+    if (antwort.status === 401 || antwort.status === 403) {
+        throw new Error("ANMELDUNG");
+    }
+
+    if (antwort.status !== 207 && !antwort.ok) {
+        throw new Error(`Ordner "${ordner}" konnte nicht gelesen werden (${antwort.status})`);
+    }
+
+    const baum = new DOMParser().parseFromString(await antwort.text(), "application/xml");
+
+    if (baum.getElementsByTagName("parsererror").length > 0) {
+        throw new Error("Die Antwort der Nextcloud war kein verständliches XML");
+    }
+
+    // Über den Namensraum statt über das Präfix suchen: ob der Server
+    // "d:response" oder "D:response" schreibt, ist ihm überlassen.
+    const DAV = "DAV:";
+
+    // Der Ordner beschreibt in der Antwort auch sich selbst - diesen
+    // Eintrag erkennen wir am Pfad und lassen ihn weg.
+    const eigenerPfad = "/" + datenPfad(benutzername(), ordner).replace(/\/+$/, "");
+
+    const eintraege = [];
+
+    for (const knoten of baum.getElementsByTagNameNS(DAV, "response")) {
+
+        const roh = knoten.getElementsByTagNameNS(DAV, "href")[0]?.textContent || "";
+        const href = decodeURIComponent(roh).replace(/\/+$/, "");
+
+        if (!href || href === eigenerPfad) {
+            continue;
+        }
+
+        const name = href.split("/").pop();
+
+        if (!name) {
+            continue;
+        }
+
+        const istOrdner = knoten.getElementsByTagNameNS(DAV, "collection").length > 0;
+        const groesse = knoten.getElementsByTagNameNS(DAV, "getcontentlength")[0]?.textContent;
+        const geaendert = knoten.getElementsByTagNameNS(DAV, "getlastmodified")[0]?.textContent;
+
+        eintraege.push({
+            name,
+            pfad: `${ordner}/${name}`,
+            istOrdner,
+            groesse: Number(groesse || 0),
+            geaendertAm: geaendert ? new Date(geaendert).toISOString() : ""
+        });
+
+    }
+
+    return eintraege;
+
+}
+
 // Legt einen Ordner an. Schon vorhanden (405) ist kein Fehler.
 async function ordnerAnlegen(pfad) {
 
@@ -519,29 +601,94 @@ async function ordnerAnlegen(pfad) {
 
 }
 
-// Lädt eine Datei hoch und gibt ihren Pfad im Datenordner zurück.
-export async function anhangHochladen(eintragId, datei, ordner = ANHANG_ORDNER) {
+// Eine Datei per PUT hochladen und dabei den Fortschritt melden.
+//
+// Hier steht bewusst XMLHttpRequest statt fetch: fetch() meldet nur
+// den Empfang, nicht das Senden. Einen Fortschritt beim Hochladen gibt
+// es damit nicht (dafür bräuchte es einen Strom als Körper, den heute
+// weder Safari noch Firefox mitmachen) - xhr.upload.progress dagegen
+// seit jeher. Bei einem 80-MB-Modell ist das der Unterschied zwischen
+// einer Prozentzahl und zwei Minuten Stille.
+function davSenden(pfad, datei, beiFortschritt) {
+
+    return new Promise((fertig, scheitern) => {
+
+        const anfrage = new XMLHttpRequest();
+
+        anfrage.open("PUT", davUrl(pfad));
+
+        // setRequestHeader geht erst nach open().
+        Object.entries(kopfzeilen({ "Content-Type": datei.type || "application/octet-stream" }))
+            .forEach(([name, wert]) => anfrage.setRequestHeader(name, wert));
+
+        if (beiFortschritt) {
+
+            anfrage.upload.addEventListener("progress", ereignis => {
+                beiFortschritt(ereignis.loaded, ereignis.lengthComputable ? ereignis.total : 0);
+            });
+
+        }
+
+        anfrage.addEventListener("load", () => {
+
+            if (anfrage.status === 401 || anfrage.status === 403) {
+                scheitern(new Error("ANMELDUNG"));
+                return;
+            }
+
+            if (anfrage.status < 200 || anfrage.status >= 300) {
+                scheitern(new Error(`Hochladen fehlgeschlagen (${anfrage.status})`));
+                return;
+            }
+
+            fertig();
+
+        });
+
+        // Hier landet auch ein abgewiesener CORS-Vorabflug - einen
+        // Status gibt es dann nicht, nur "irgendwas ging schief".
+        anfrage.addEventListener("error", () => {
+            scheitern(new Error("Hochladen fehlgeschlagen (keine Verbindung zum Proxy)"));
+        });
+
+        anfrage.addEventListener("abort", () => {
+            scheitern(new Error("Hochladen abgebrochen"));
+        });
+
+        anfrage.send(datei);
+
+    });
+
+}
+
+// Legt eine Datei an einem frei gewählten Pfad im Datenordner ab und
+// erzeugt dabei die nötigen Ordner. beiFortschritt(gesendet, gesamt)
+// ist optional, siehe davSenden.
+export async function dateiAblegen(pfad, datei, beiFortschritt) {
 
     demoBremse();
 
-    await ordnerAnlegen(ordner);
-    await ordnerAnlegen(`${ordner}/${eintragId}`);
+    // Jede Ebene oberhalb der Datei anlegen; schon vorhandene sind
+    // kein Fehler (MKCOL antwortet dann mit 405).
+    const teile = pfad.split("/").slice(0, -1);
+
+    for (let i = 1; i <= teile.length; i += 1) {
+        await ordnerAnlegen(teile.slice(0, i).join("/"));
+    }
+
+    await davSenden(pfad, datei, beiFortschritt);
+
+    return pfad;
+
+}
+
+// Lädt eine Datei in den Unterordner eines Eintrags hoch und gibt ihren
+// Pfad im Datenordner zurück.
+export async function anhangHochladen(eintragId, datei, ordner = ANHANG_ORDNER, beiFortschritt) {
 
     const pfad = anhangPfad(eintragId, datei.name, ordner);
 
-    const antwort = await fetch(davUrl(pfad), {
-        method: "PUT",
-        headers: kopfzeilen({ "Content-Type": datei.type || "application/octet-stream" }),
-        body: datei
-    });
-
-    if (antwort.status === 401 || antwort.status === 403) {
-        throw new Error("ANMELDUNG");
-    }
-
-    if (!antwort.ok) {
-        throw new Error(`Hochladen fehlgeschlagen (${antwort.status})`);
-    }
+    await dateiAblegen(pfad, datei, beiFortschritt);
 
     return { pfad, name: dateinameBereinigen(datei.name) };
 
