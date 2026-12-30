@@ -1,5 +1,6 @@
 // ============================================================
-// 3D-Modelle - Unterbereich von Projekte.
+// 3D-Modelle - die Kachelreihe über der Projektliste und der
+// Betrachter dahinter. Eingebunden von projekte/index.html.
 //
 // Reines Front-End: die App legt keine Modelle an und verwaltet keine
 // Liste, sondern schaut nach, was im Nextcloud-Ordner liegt.
@@ -22,7 +23,11 @@
 // Betrachters und landet in modelle/vorschau/.
 //
 // three.js und rhino3dm (gut ein Megabyte) werden erst geladen, wenn
-// wirklich ein Modell geöffnet wird - siehe betrachter.js.
+// wirklich ein Modell geöffnet wird - siehe betrachter.js. Die
+// Projektseite wird davon also nicht schwerer.
+//
+// Liegt nichts im Ordner, bleibt der ganze Abschnitt ausgeblendet -
+// wer keine Modelle hat, sieht die Projektseite wie zuvor.
 // ============================================================
 
 import {
@@ -216,7 +221,7 @@ function cacheSchreiben(liste) {
 
 let laeuftGerade = false;
 
-async function aktualisieren(sichtbarMelden = true) {
+async function aktualisieren() {
 
     if (laeuftGerade) {
         return;
@@ -224,42 +229,27 @@ async function aktualisieren(sichtbarMelden = true) {
 
     laeuftGerade = true;
 
-    const knopf = document.getElementById("aktualisierenKnopf");
-    knopf.classList.add("dreht");
-
     try {
 
         modelle = await modelleAusOrdner();
         cacheSchreiben(modelle);
 
         renderListe();
-        statusAnzeigen(istDemo()
-            ? "Nicht angemeldet – 3D-Modelle brauchen die Anmeldung an der Nextcloud"
-            : `${formatAnzahl(modelle.length)} ${modelle.length === 1 ? "Modell" : "Modelle"} im Ordner «${MODELL_ORDNER}» · Nextcloud`);
-
         verlaufBeachten();
 
     } catch (fehler) {
 
-        console.warn("Ordner nicht lesbar:", fehler);
-
-        if (sichtbarMelden) {
-            statusAnzeigen(fehler.message === "ANMELDUNG"
-                ? "Passwort stimmt nicht – unter ⚙ neu eingeben"
-                : "Nicht erreichbar – zeigt den zuletzt geladenen Stand");
-        }
+        // Still bleiben: die Projektseite soll wegen der Modelle keine
+        // Fehlermeldung tragen. Was nicht geladen werden konnte, zeigt
+        // sich beim Öffnen eines Modells deutlich genug.
+        console.warn("Modell-Ordner nicht lesbar:", fehler);
 
     } finally {
 
         laeuftGerade = false;
-        knopf.classList.remove("dreht");
 
     }
 
-}
-
-function statusAnzeigen(text) {
-    document.getElementById("modelleStatus").textContent = text;
 }
 
 // ------------------------------------------------------------
@@ -267,9 +257,6 @@ function statusAnzeigen(text) {
 // ------------------------------------------------------------
 
 function init() {
-
-    document.getElementById("aktualisierenKnopf")
-        .addEventListener("click", () => aktualisieren());
 
     document.getElementById("btPunkte").addEventListener("input", event => {
         betrachter?.punktgroesseSetzen(Number(event.target.value));
@@ -281,17 +268,16 @@ function init() {
     // Zurückkommen auf den Tab und von Hand nachgesehen.
     document.addEventListener("visibilitychange", () => {
         if (document.visibilityState === "visible") {
-            aktualisieren(false);
+            aktualisieren();
         }
     });
 
-    window.addEventListener("online", () => aktualisieren(false));
+    window.addEventListener("online", () => aktualisieren());
 
-    // Erst der zuletzt bekannte Stand, damit die Seite nicht leer
-    // beginnt - dann nachsehen, was wirklich im Ordner liegt.
+    // Erst der zuletzt bekannte Stand, damit die Kacheln sofort
+    // dastehen - dann nachsehen, was wirklich im Ordner liegt.
     modelle = cacheLesen();
     renderListe();
-    statusAnzeigen("Lädt…");
 
     aktualisieren();
 
@@ -299,21 +285,17 @@ function init() {
 
 function renderListe() {
 
+    const bereich = document.getElementById("modelleBereich");
     const raster = document.getElementById("modelleRaster");
 
+    // Ohne Modelle gar kein Abschnitt - keine leere Überschrift und
+    // keine Erklärung, wo die Dateien hingehören. Das steht in der
+    // Hilfe, nicht auf der Seite.
+    bereich.classList.toggle("hidden", modelle.length === 0);
+
     if (modelle.length === 0) {
-
-        raster.innerHTML = `
-            <div class="md-leer">
-                ${istDemo()
-                    ? "Für die 3D-Modelle braucht es die Anmeldung an der Nextcloud (Zahnrad oben)."
-                    : `Noch keine Modelle. Rhino-Dateien (<b>.3dm</b>) in den Nextcloud-Ordner
-                       <b>${MODELL_ORDNER}</b> legen – sie erscheinen hier von selbst.`}
-            </div>
-        `;
-
+        raster.innerHTML = "";
         return;
-
     }
 
     raster.innerHTML = modelle.map(renderKarte).join("");

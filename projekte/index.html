@@ -8,9 +8,19 @@
 
     <link rel="stylesheet" href="../shared/theme.css">
     <link rel="stylesheet" href="style.css">
+    <link rel="stylesheet" href="modelle/style.css">
 
     <link rel="icon" href="../shared/icons/icon-192.png">
     <meta name="theme-color" content="#26302b">
+
+    <script type="importmap">
+    {
+        "imports": {
+            "three": "https://cdn.jsdelivr.net/npm/three@0.188.0/build/three.module.js",
+            "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.188.0/examples/jsm/"
+        }
+    }
+    </script>
 </head>
 
 <body>
@@ -53,10 +63,6 @@
         </div>
 
         <div class="kopf-knoepfe">
-            <a class="knopf" href="./modelle/" title="3D-Modelle anschauen">
-                <svg class="ic"><use href="../shared/icons.svg#modell"></use></svg>
-                <span class="nur-browser">3D-Modelle</span>
-            </a>
             <button type="button" id="statusConfigButton" onclick="window.oeffneStatusConfig()" title="Status-Liste bearbeiten">
                 <svg class="ic"><use href="../shared/icons.svg#einstellungen"></use></svg>
                 <span class="nur-browser">Status-Liste</span>
@@ -68,6 +74,13 @@
         </div>
 
     </div>
+
+    <!-- 3D-Modelle: erscheint nur, wenn im Nextcloud-Ordner "modelle"
+         etwas liegt (siehe modelle/modelle.js). -->
+    <section class="abschnitt-modelle hidden" id="modelleBereich">
+        <h2 class="rubrik">3D-Modelle</h2>
+        <div id="modelleRaster" class="modell-raster"></div>
+    </section>
 
     <div class="karte projekte-tabelle">
 
@@ -121,9 +134,15 @@
                 Gelöscht = ausgegraut im Papierkorb unten
                 (wiederherstellen oder endgültig löschen).
                 <br><br>
-                Unter <b>3D-Modelle</b> (oben rechts) liegen Rhino-Dateien
-                zum Anschauen im Browser – Geometrie und Punktwolken, ohne
-                dass jemand Rhino installieren muss.
+                Über der Liste stehen die <b>3D-Modelle</b>, sofern welche
+                da sind: Rhino-Dateien zum Anschauen im Browser, Geometrie
+                und Punktwolken, ohne dass jemand Rhino installieren muss.
+                Ein Klick auf eine Kachel öffnet den Betrachter.
+                <br><br>
+                Ein Modell hinzufügen heisst: die <b>.3dm</b>-Datei im Finder
+                in den Nextcloud-Ordner <b>modelle</b> legen. Titel und
+                Reihenfolge stehen im Dateinamen – «01_rustico-bestand.3dm»
+                wird zu «Rustico Bestand», die Zahl sortiert nur.
             </p>
         </div>
     </div>
@@ -248,9 +267,75 @@
         </div>
     </div>
 
+    <div id="betrachter" class="betrachter hidden">
+
+        <div class="betrachter-kopf">
+
+            <button type="button" class="icon-btn" onclick="window.betrachterSchliessen()" aria-label="Zurück zur Übersicht" title="Zurück zur Übersicht">
+                <svg class="ic"><use href="../shared/icons.svg#pfeil-links"></use></svg>
+            </button>
+
+            <div class="bt-titel">
+                <span class="bt-name" id="btName"></span>
+                <span class="bt-meta" id="btMeta"></span>
+            </div>
+
+            <div class="bt-aktionen">
+                <button type="button" class="icon-btn" id="btEbenenKnopf" onclick="window.ebenenUmschalten()" aria-label="Ebenen" title="Ebenen">
+                    <svg class="ic"><use href="../shared/icons.svg#ebenen"></use></svg>
+                </button>
+                <button type="button" class="icon-btn" onclick="window.ansichtZuruecksetzen()" aria-label="Ansicht zurücksetzen" title="Ansicht zurücksetzen">
+                    <svg class="ic"><use href="../shared/icons.svg#von-vorne"></use></svg>
+                </button>
+                <button type="button" class="icon-btn" onclick="window.vollbildUmschalten()" aria-label="Vollbild" title="Vollbild">
+                    <svg class="ic"><use href="../shared/icons.svg#vollbild"></use></svg>
+                </button>
+                <button type="button" class="icon-btn" onclick="window.modellHerunterladen()" aria-label="Datei herunterladen" title="Datei herunterladen">
+                    <svg class="ic"><use href="../shared/icons.svg#herunterladen"></use></svg>
+                </button>
+            </div>
+
+        </div>
+
+        <div class="betrachter-buehne" id="btBuehne">
+
+            <div class="bt-laden" id="btLaden">
+                <p class="bt-laden-text" id="btLadenText">Wird geladen…</p>
+                <div class="bt-balken"><span id="btBalken"></span></div>
+            </div>
+
+            <div class="bt-ebenen hidden" id="btEbenen"></div>
+
+            <!-- Leiste am rechten Rand: oben die gespeicherten
+                 Ansichten als Bildchen, darunter die Schnittebenen.
+                 Beide Gruppen erscheinen nur, wenn die Datei etwas
+                 dazu hergibt. -->
+            <div class="bt-leiste" id="btLeiste">
+                <div class="bt-gruppe hidden" id="btAnsichten"></div>
+                <div class="bt-gruppe hidden" id="btSchnitte"></div>
+            </div>
+
+            <div class="bt-fuss">
+
+                <label class="bt-feld hidden" id="btPunkteFeld">
+                    <span>Punktgrösse</span>
+                    <input type="range" id="btPunkte" min="1" max="8" step="0.5" value="2">
+                </label>
+
+                <span class="bt-hinweis" id="btHinweis"></span>
+
+            </div>
+
+        </div>
+
+    </div>
+
     <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/@pdf-lib/fontkit@1.1.1/dist/fontkit.umd.min.js"></script>
     <script type="module" src="projekte.js"></script>
+    <!-- Kacheln und Betrachter der 3D-Modelle; laedt three.js erst,
+         wenn wirklich ein Modell geoeffnet wird. -->
+    <script type="module" src="modelle/modelle.js"></script>
 
 </body>
 </html>

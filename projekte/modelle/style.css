@@ -1,5 +1,7 @@
 /* ============================================================
-   3D-Modelle (Unterbereich von Projekte).
+   3D-Modelle: die Kachelreihe über der Projektliste und der
+   Betrachter dahinter. Eingebunden von projekte/index.html,
+   zusätzlich zu projekte/style.css.
 
    Zwei Ansichten in einer Seite: die Übersicht als Kachelraster
    und der Betrachter, der sich darüberlegt und den ganzen Schirm
@@ -17,10 +19,17 @@
    Übersicht
    ============================================================ */
 
+/* Abstand zur Projektliste darunter. */
+.abschnitt-modelle {
+    margin-bottom: 30px;
+}
+
+/* Kleinere Kacheln als auf einer eigenen Seite: sie stehen hier über
+   der Projektliste und sollen ihr nicht die Schau stehlen. */
 .modell-raster {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
-    gap: 18px;
+    grid-template-columns: repeat(auto-fill, minmax(196px, 1fr));
+    gap: 14px;
 }
 
 .modell-karte {
@@ -35,10 +44,6 @@
 
 .modell-karte:hover {
     border-color: var(--text-leise);
-}
-
-.modell-karte.dragging {
-    opacity: 0.4;
 }
 
 /* Das Vorschaubild entsteht beim ersten Öffnen des Modells. Solange
@@ -83,30 +88,6 @@
     margin: 9px 0 0;
 }
 
-/* Der Nachsehen-Knopf dreht sich, solange gefragt wird. */
-.dreht .ic {
-    animation: drehen 0.9s linear infinite;
-}
-
-@keyframes drehen {
-    to { transform: rotate(360deg); }
-}
-
-.md-leer {
-    grid-column: 1 / -1;
-    color: var(--text-muted);
-    font-size: 13.5px;
-    margin: 0;
-    padding: 22px;
-    border: 1px dashed var(--border);
-    border-radius: var(--radius-karte);
-}
-
-.md-status {
-    font-family: var(--font-regular);
-    font-size: 11.5px;
-    color: var(--text-leise);
-    margin: 20px 0 0;
 }
 
 /* ============================================================
