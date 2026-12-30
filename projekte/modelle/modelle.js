@@ -670,10 +670,10 @@ function infoAnzeigen(info, warnungen) {
 
 let gewaehlterSchnitt = null;
 
-function kachel(inhalt, name, index, art) {
+function kachel(inhalt, name, index, art, aktiv = false) {
 
     return `
-        <button type="button" class="bt-kachel" data-${art}="${index}" title="${escapeHtml(name)}">
+        <button type="button" class="bt-kachel${aktiv ? " aktiv" : ""}" data-${art}="${index}" title="${escapeHtml(name)}">
             ${inhalt}
             <span class="bt-kachel-name">${escapeHtml(name)}</span>
         </button>
@@ -695,7 +695,7 @@ function ansichtenLeisteBauen(ansichten) {
 
     const platzhalter = `<span class="bt-kachel-icon">${icon("modell")}</span>`;
 
-    kasten.innerHTML = kachel(platzhalter, "Gesamt", -1, "ansicht")
+    kasten.innerHTML = kachel(platzhalter, "Gesamt", -1, "ansicht", true)
         + aktuelleAnsichten.map((a, i) => kachel(platzhalter, a.name, i, "ansicht")).join("");
 
     kasten.querySelectorAll("[data-ansicht]").forEach(knopf => {
