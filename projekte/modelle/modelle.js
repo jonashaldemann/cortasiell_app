@@ -924,13 +924,21 @@ function auswahlAnmelden() {
 
     const buehne = document.getElementById("btBuehne");
 
+    // Die Bedienelemente (Leiste, Fusszeile, Ebenenliste) liegen
+    // innerhalb der Bühne, ihre Klicks steigen also hier herauf. Ohne
+    // diese Prüfung hob ein Klick auf "Ausblenden" zuerst die Auswahl
+    // auf - und der Knopf fand danach nichts mehr zum Ausblenden.
+    const aufLeinwand = event => event.target instanceof HTMLCanvasElement;
+
     buehne.addEventListener("pointerdown", event => {
-        zeigerStart = event.button === 0 ? { x: event.clientX, y: event.clientY } : null;
+        zeigerStart = event.button === 0 && aufLeinwand(event)
+            ? { x: event.clientX, y: event.clientY }
+            : null;
     });
 
     buehne.addEventListener("pointerup", event => {
 
-        if (event.button !== 0 || !zeigerStart || !betrachter) {
+        if (event.button !== 0 || !zeigerStart || !betrachter || !aufLeinwand(event)) {
             return;
         }
 

@@ -1028,10 +1028,9 @@ export function betrachterErzeugen(buehne) {
 
         strahl.setFromCamera(zeiger, kamera);
 
-        // Punkte haben keine Fläche: ohne Toleranz trifft man sie nie.
+        // Linien haben keine Fläche: ohne Toleranz trifft man sie nie.
         // Sie richtet sich nach der Modellgrösse, damit sie bei einem
         // Haus wie bei einem Bauteil passt.
-        strahl.params.Points.threshold = radius / 150;
         strahl.params.Line.threshold = radius / 150;
 
         const treffer = strahl.intersectObject(modell, true);
@@ -1039,6 +1038,15 @@ export function betrachterErzeugen(buehne) {
         for (const t of treffer) {
 
             if (!t.object.visible) {
+                continue;
+            }
+
+            // Punktwolken bleiben aussen vor. Eine Aufnahme liegt über
+            // dem ganzen Modell, und irgendein Punkt von ihr ist fast
+            // immer der vorderste Treffer - man käme an die Geometrie
+            // dahinter gar nicht mehr heran. Ausblenden lässt sie sich
+            // weiterhin über ihre Ebene (Knopf "Ebenen" oben).
+            if (t.object.isPoints) {
                 continue;
             }
 
