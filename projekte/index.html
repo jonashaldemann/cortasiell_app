@@ -143,6 +143,12 @@
                 in den Nextcloud-Ordner <b>modelle</b> legen. Titel und
                 Reihenfolge stehen im Dateinamen – «01_rustico-bestand.3dm»
                 wird zu «Rustico Bestand», die Zahl sortiert nur.
+                <br><br>
+                Im Betrachter lassen sich <b>einzelne Objekte ausblenden</b>:
+                mit der rechten Maustaste darauf klicken, dann «Ausblenden»
+                oder «Nur dieses zeigen». Unten links erscheint ein Knopf,
+                der alles wieder herholt. Rechts gedrückt halten und ziehen
+                verschiebt weiterhin die Ansicht.
             </p>
         </div>
     </div>
@@ -306,6 +312,13 @@
 
             <div class="bt-ebenen hidden" id="btEbenen"></div>
 
+            <!-- Kleines Menü beim Rechtsklick auf ein Objekt. -->
+            <div class="bt-menue hidden" id="btMenue">
+                <p class="bt-menue-name" id="btMenueName"></p>
+                <button type="button" id="btAusblenden">Ausblenden</button>
+                <button type="button" id="btNurDieses">Nur dieses zeigen</button>
+            </div>
+
             <!-- Leiste am rechten Rand: oben die gespeicherten
                  Ansichten als Bildchen, darunter die Schnittebenen.
                  Beide Gruppen erscheinen nur, wenn die Datei etwas
@@ -316,6 +329,8 @@
             </div>
 
             <div class="bt-fuss">
+
+                <button type="button" class="bt-feld bt-zeigen hidden" id="btWiederZeigen"></button>
 
                 <label class="bt-feld hidden" id="btPunkteFeld">
                     <span>Punktgrösse</span>

@@ -275,6 +275,15 @@ export function betrachterErzeugen(buehne) {
     kamera.add(stirnlampe);
     szene.add(kamera);
 
+    // Zum Antippen einzelner Objekte (siehe objektBeiZeiger).
+    const strahl = new THREE.Raycaster();
+    const zeiger = new THREE.Vector2();
+
+    // Was von Hand ausgeblendet wurde - getrennt von den Ebenen, damit
+    // "wieder zeigen" nicht aus Versehen eine in Rhino ausgeblendete
+    // Ebene einschaltet.
+    const versteckt = new Set();
+
     let gitter = null;
     let modell = null;
     let radius = 1;
@@ -462,6 +471,7 @@ export function betrachterErzeugen(buehne) {
         mitte.set(0, 0, 0);
         flug = null;
         schnitt = null;
+        versteckt.clear();
 
     }
 
@@ -887,6 +897,118 @@ export function betrachterErzeugen(buehne) {
 
     }
 
+
+    // --- Einzelne Objekte anfassen ---
+    //
+    // Welches Objekt liegt an dieser Stelle des Bildes? Gesucht wird
+    // nur, was man auch sieht - Ausgeblendetes und das Bodenraster
+    // bleiben aussen vor.
+
+    function objektBeiZeiger(x, y) {
+
+        if (!modell) {
+            return null;
+        }
+
+        const feld = renderer.domElement.getBoundingClientRect();
+
+        zeiger.x = ((x - feld.left) / feld.width) * 2 - 1;
+        zeiger.y = -((y - feld.top) / feld.height) * 2 + 1;
+
+        strahl.setFromCamera(zeiger, kamera);
+
+        // Punkte haben keine Fläche: ohne Toleranz trifft man sie nie.
+        // Sie richtet sich nach der Modellgrösse, damit sie bei einem
+        // Haus wie bei einem Bauteil passt.
+        strahl.params.Points.threshold = radius / 150;
+        strahl.params.Line.threshold = radius / 150;
+
+        const treffer = strahl.intersectObject(modell, true);
+
+        for (const t of treffer) {
+
+            if (!t.object.visible) {
+                continue;
+            }
+
+            // Was der Schnitt weggenommen hat, ist nicht wirklich da -
+            // sonst träfe man durch die Schnittfläche hindurch.
+            if (schnitt && schnittEbene.distanceToPoint(t.point) < 0) {
+                continue;
+            }
+
+            return {
+                objekt: t.object,
+                name: t.object.name
+                    || t.object.userData?.attributes?.name
+                    || beschreibung(t.object)
+            };
+
+        }
+
+        return null;
+
+    }
+
+    function beschreibung(knoten) {
+
+        if (knoten.isPoints) {
+            return "Punktwolke";
+        }
+
+        if (knoten.isLine) {
+            return "Linie";
+        }
+
+        return "Objekt";
+
+    }
+
+    function objektVerstecken(knoten) {
+
+        if (!knoten) {
+            return;
+        }
+
+        knoten.visible = false;
+        versteckt.add(knoten);
+
+    }
+
+    // Alles ausser dem Angetippten ausblenden - praktisch, um ein
+    // Bauteil aus einem vollen Modell herauszuschälen.
+    function nurDiesesZeigen(knoten) {
+
+        if (!modell || !knoten) {
+            return;
+        }
+
+        modell.traverse(anderer => {
+
+            if (!anderer.isMesh && !anderer.isPoints && !anderer.isLine) {
+                return;
+            }
+
+            if (anderer !== knoten && anderer.visible) {
+                anderer.visible = false;
+                versteckt.add(anderer);
+            }
+
+        });
+
+    }
+
+    function wiederZeigen() {
+
+        versteckt.forEach(knoten => { knoten.visible = true; });
+        versteckt.clear();
+
+    }
+
+    function anzahlVersteckt() {
+        return versteckt.size;
+    }
+
     function zerstoeren() {
 
         cancelAnimationFrame(schleife);
@@ -906,6 +1028,11 @@ export function betrachterErzeugen(buehne) {
         punktgroesseSetzen,
         ebeneSetzen,
         schnittSetzen,
+        objektBeiZeiger,
+        objektVerstecken,
+        nurDiesesZeigen,
+        wiederZeigen,
+        anzahlVersteckt,
         ansichtsBild,
         gesamtBild,
         vorschauBild,

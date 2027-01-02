@@ -263,6 +263,8 @@ function init() {
         betrachter?.punktgroesseSetzen(Number(event.target.value));
     });
 
+    objektmenueAnmelden();
+
     window.addEventListener("popstate", verlaufBeachten);
 
     // Modelle ändern sich selten - statt im Takt zu fragen, wird beim
@@ -468,6 +470,8 @@ async function betrachterZeigen(m) {
     document.getElementById("btPunkteFeld").classList.add("hidden");
     document.getElementById("btAnsichten").classList.add("hidden");
     document.getElementById("btSchnitte").classList.add("hidden");
+    document.getElementById("btWiederZeigen").classList.add("hidden");
+    menueSchliessen();
 
     ladenZeigen("Betrachter wird vorbereitet…");
 
@@ -895,6 +899,101 @@ async function vorschauSichern(m, meine) {
         console.warn("Vorschau konnte nicht gespeichert werden:", fehler);
 
     }
+
+}
+
+// --- Einzelne Objekte ausblenden ---
+//
+// Rechtsklick auf ein Objekt öffnet ein kleines Menü. Heikel ist nur
+// die Abgrenzung zum Verschieben: OrbitControls verschiebt die Ansicht
+// mit gedrückter rechter Maustaste. Deshalb zählt als Klick nur, wer
+// den Zeiger dabei praktisch nicht bewegt hat.
+
+const ZIEH_SCHWELLE = 5; // Bildpunkte
+
+let zeigerStart = null;
+let angetipptes = null;
+
+function objektmenueAnmelden() {
+
+    const buehne = document.getElementById("btBuehne");
+    const menue = document.getElementById("btMenue");
+
+    buehne.addEventListener("pointerdown", event => {
+        zeigerStart = { x: event.clientX, y: event.clientY };
+        menueSchliessen();
+    });
+
+    buehne.addEventListener("contextmenu", event => {
+
+        const gezogen = zeigerStart
+            && Math.hypot(event.clientX - zeigerStart.x, event.clientY - zeigerStart.y) > ZIEH_SCHWELLE;
+
+        if (gezogen || !betrachter) {
+            return; // war ein Verschieben, nicht ein Klick
+        }
+
+        event.preventDefault();
+
+        const treffer = betrachter.objektBeiZeiger(event.clientX, event.clientY);
+
+        if (!treffer) {
+            menueSchliessen();
+            return;
+        }
+
+        angetipptes = treffer.objekt;
+
+        document.getElementById("btMenueName").textContent = treffer.name;
+        menue.classList.remove("hidden");
+
+        // Innerhalb der Bühne halten, damit das Menü am rechten oder
+        // unteren Rand nicht abgeschnitten wird.
+        const feld = buehne.getBoundingClientRect();
+
+        menue.style.left = Math.max(0, Math.min(event.clientX - feld.left, feld.width - menue.offsetWidth - 8)) + "px";
+        menue.style.top = Math.max(0, Math.min(event.clientY - feld.top, feld.height - menue.offsetHeight - 8)) + "px";
+
+    });
+
+    document.getElementById("btAusblenden").addEventListener("click", () => {
+        betrachter?.objektVerstecken(angetipptes);
+        menueSchliessen();
+        wiederZeigenNachfuehren();
+    });
+
+    document.getElementById("btNurDieses").addEventListener("click", () => {
+        betrachter?.nurDiesesZeigen(angetipptes);
+        menueSchliessen();
+        wiederZeigenNachfuehren();
+    });
+
+    document.getElementById("btWiederZeigen").addEventListener("click", () => {
+        betrachter?.wiederZeigen();
+        wiederZeigenNachfuehren();
+    });
+
+    document.addEventListener("keydown", event => {
+        if (event.key === "Escape") {
+            menueSchliessen();
+        }
+    });
+
+}
+
+function menueSchliessen() {
+    document.getElementById("btMenue").classList.add("hidden");
+}
+
+function wiederZeigenNachfuehren() {
+
+    const knopf = document.getElementById("btWiederZeigen");
+    const anzahl = betrachter?.anzahlVersteckt() || 0;
+
+    knopf.classList.toggle("hidden", anzahl === 0);
+    knopf.textContent = anzahl === 1
+        ? "1 ausgeblendetes Objekt wieder zeigen"
+        : `${formatAnzahl(anzahl)} ausgeblendete Objekte wieder zeigen`;
 
 }
 
