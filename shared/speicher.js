@@ -694,6 +694,104 @@ export async function anhangHochladen(eintragId, datei, ordner = ANHANG_ORDNER, 
 
 }
 
+/**
+ * Holt eine Datei als ArrayBuffer und meldet dabei den Fortschritt.
+ *
+ * Gegenüber anhangHolen() spart das zwei vollständige Kopien: dort
+ * sammeln sich erst die Pakete in einer Liste, daraus wird ein Blob,
+ * und blob.arrayBuffer() legt nochmals alles neu an. Bei einem
+ * 320-MB-Modell lagen so drei Kopien gleichzeitig im Speicher - auf
+ * dem iPhone genug, damit Safari den Tab abräumt und die Seite von
+ * vorne zu laden beginnt.
+ *
+ * Hier wird einmal in der bekannten Endgrösse angelegt und jedes Paket
+ * an seine Stelle geschrieben. Nennt der Server keine Länge, bleibt
+ * nur der alte Weg über die Paketliste.
+ */
+export async function dateiAlsPuffer(pfad, beiFortschritt) {
+
+    demoBremse();
+
+    const antwort = await fetch(davUrl(pfad), { method: "GET", headers: kopfzeilen() });
+
+    if (antwort.status === 401 || antwort.status === 403) {
+        throw new Error("ANMELDUNG");
+    }
+
+    if (antwort.status === 404) {
+        throw new Error("NICHT_GEFUNDEN");
+    }
+
+    if (!antwort.ok) {
+        throw new Error(`Datei konnte nicht geladen werden (${antwort.status})`);
+    }
+
+    const gesamt = Number(antwort.headers.get("Content-Length") || 0);
+
+    if (!antwort.body) {
+        return antwort.arrayBuffer();
+    }
+
+    const leser = antwort.body.getReader();
+
+    let geladen = 0;
+
+    if (gesamt > 0) {
+
+        const ziel = new Uint8Array(gesamt);
+
+        for (;;) {
+
+            const { done, value } = await leser.read();
+
+            if (done) {
+                break;
+            }
+
+            // Ein Server, der mehr schickt als angekündigt, darf nicht
+            // über das Ende hinausschreiben.
+            if (geladen + value.length > gesamt) {
+                throw new Error("Die Datei ist länger als angekündigt");
+            }
+
+            ziel.set(value, geladen);
+            geladen += value.length;
+            beiFortschritt?.(geladen, gesamt);
+
+        }
+
+        return ziel.buffer;
+
+    }
+
+    const teile = [];
+
+    for (;;) {
+
+        const { done, value } = await leser.read();
+
+        if (done) {
+            break;
+        }
+
+        teile.push(value);
+        geladen += value.length;
+        beiFortschritt?.(geladen, 0);
+
+    }
+
+    const ziel = new Uint8Array(geladen);
+    let stelle = 0;
+
+    for (const teil of teile) {
+        ziel.set(teil, stelle);
+        stelle += teil.length;
+    }
+
+    return ziel.buffer;
+
+}
+
 // Holt einen Anhang als Blob. Eine direkte Adresse gibt es nicht - der
 // Abruf braucht die Zugangsdaten, deshalb geht er durch den Proxy und
 // die Oberfläche baut daraus eine blob:-Adresse zum Öffnen.

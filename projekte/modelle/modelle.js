@@ -33,6 +33,7 @@
 import {
     anhangHolen,
     dateiAblegen,
+    dateiAlsPuffer,
     dateinameBereinigen,
     istDemo,
     ordnerListe
@@ -508,13 +509,16 @@ async function betrachterZeigen(m) {
 
     }
 
-    let blob;
+    let puffer;
 
     try {
 
         ladenZeigen("Modell wird geladen…");
 
-        blob = await anhangHolen(m.pfad, (geladen, gesamt) => {
+        // Direkt in einen Puffer, nicht über Blob und arrayBuffer -
+        // das spart zwei vollständige Kopien der Datei (siehe
+        // dateiAlsPuffer in shared/speicher.js).
+        puffer = await dateiAlsPuffer(m.pfad, (geladen, gesamt) => {
 
             if (meine === ladeMarke) {
                 ladenFortschritt(geladen, gesamt);
@@ -545,17 +549,15 @@ async function betrachterZeigen(m) {
 
         ladenZeigen("Rhino-Datei wird ausgepackt…");
 
-        const puffer = await blob.arrayBuffer();
+        // Reihenfolge ist hier wichtig: beide Leser ÜBERTRAGEN den
+        // Puffer in ihren Worker (postMessage mit Transfer-Liste),
+        // danach ist er hier leer. rhino-zusatz.js schickt ihn
+        // deshalb zurück; der Rhino3dmLoader behält ihn.
+        const ergebnis = await zusatzLesen(puffer);
 
-        // Reihenfolge ist hier wichtig: der Rhino3dmLoader schiebt den
-        // Puffer mit postMessage(..., [buffer]) in seinen Worker und
-        // ÜBERTRÄGT ihn dabei - danach ist er auf dieser Seite leer
-        // (byteLength 0). Die Zusatzangaben müssen also vorher heraus,
-        // sonst findet rhino-zusatz.js nichts und meldet trotzdem
-        // brav "keine Ansichten".
-        zusatz = await zusatzLesen(puffer);
+        zusatz = { schnitte: ergebnis.schnitte, ansichten: ergebnis.ansichten };
 
-        objekt = await betrachterModul.rhinoDateiLesen(puffer);
+        objekt = await betrachterModul.rhinoDateiLesen(ergebnis.puffer);
 
     } catch (fehler) {
 

@@ -33,10 +33,13 @@ import { Rhino3dmLoader } from "three/addons/loaders/3DMLoader.js";
 // three 0.188 verlangt rhino3dm 9.2 oder neuer.
 const RHINO_BIBLIOTHEK = "https://cdn.jsdelivr.net/npm/rhino3dm@9.2.0/";
 
-// Der Loader hält seine Web Worker und das geladene WebAssembly
-// vorrätig - einmal angelegt, bleibt er für alle weiteren Modelle
-// stehen. Das spart beim zweiten Modell die gut eine Sekunde, die das
-// Starten von rhino3dm kostet.
+// Der Loader startet für jede Datei Web Worker mit rhino3dm darin.
+// Nach dem Auspacken werden sie beendet: die Geometrie liegt dann
+// längst hier im Hauptthread, während im Worker ein
+// WebAssembly-Speicher in der Grösse der Datei zurückbliebe, der nie
+// wieder schrumpft. Bei einem 320-MB-Modell ist das der Unterschied
+// zwischen "läuft" und "Safari räumt den Tab ab". Der Preis ist die
+// knappe Sekunde Startzeit beim nächsten Modell.
 let loader = null;
 
 /**
@@ -54,7 +57,12 @@ export async function rhinoDateiLesen(arrayBuffer) {
     // ohne das hier stünden beim zweiten Modell noch die des ersten da.
     loader.warnings = [];
 
-    return loader.parseAsync(arrayBuffer);
+    try {
+        return await loader.parseAsync(arrayBuffer);
+    } finally {
+        loader.dispose(); // beendet die Worker, gibt deren Speicher frei
+        loader = null;
+    }
 
 }
 

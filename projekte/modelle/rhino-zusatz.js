@@ -15,8 +15,17 @@
 // Deshalb liest dieses Modul die Datei ein zweites Mal, direkt mit
 // rhino3dm. Das ist billiger, als es klingt: gemessen 14 ms für eine
 // 0.8-MB-Datei und 11 ms für eine mit 220'000 Punkten - fromByteArray
-// liest die Struktur, nicht jede Koordinate. Ein Worker lohnt sich
-// dafür nicht.
+// liest die Struktur, nicht jede Koordinate.
+//
+// Gelesen wird in einem eigenen Worker, der danach beendet wird, und
+// zwar wegen des Speichers: rhino3dm legt die Datei in einem
+// WebAssembly-Speicher ab, und der schrumpft nie wieder - er bliebe
+// für den Rest des Besuchs liegen, bei einem 320-MB-Modell also
+// mehrere hundert Megabyte. Auf dem iPhone reicht das, damit Safari
+// den Tab abräumt. Ein beendeter Worker gibt alles zurück.
+//
+// Der Puffer wird in den Worker übertragen und von dort wieder
+// zurück - übertragen, nicht kopiert, sonst wäre nichts gewonnen.
 //
 // Die Zahlen hier sind Modellkoordinaten, so wie sie in der Datei
 // stehen. Dass der Betrachter das Modell um seine Mitte schiebt,
@@ -25,20 +34,11 @@
 
 // Dieselbe Fassung wie in betrachter.js - beide greifen auf dasselbe
 // WebAssembly zu, der Browser lädt es nur einmal.
-const RHINO_BIBLIOTHEK = "https://cdn.jsdelivr.net/npm/rhino3dm@9.2.0/rhino3dm.module.js";
+const RHINO_BASIS = "https://cdn.jsdelivr.net/npm/rhino3dm@9.2.0/";
+const RHINO_JS = RHINO_BASIS + "rhino3dm.js";
 
-let rhinoVersprechen = null;
-
-function rhinoLaden() {
-
-    if (!rhinoVersprechen) {
-        rhinoVersprechen = import(/* @vite-ignore */ RHINO_BIBLIOTHEK).then(modul => modul.default());
-    }
-
-    return rhinoVersprechen;
-
-}
-
+// Der Worker als Text. Er bekommt den Puffer, liest Schnittebenen und
+// Ansichten heraus und schickt beides samt Puffer zurück.
 // Rhino kennzeichnet "nicht gesetzt" nicht mit null, sondern mit
 // ON_UNSET_VALUE - der Zahl -1.23432101234321e+308. Wer das nicht
 // prüft, bekommt einen Punkt zurück, der formal existiert und jede
@@ -63,6 +63,56 @@ function laenge(v) {
     return v ? Math.hypot(v.x, v.y, v.z) : 0;
 }
 
+function workerQuelle() {
+
+    // Die Lesefunktionen werden als Quelltext in den Worker gestellt -
+    // erst deklarieren, dann beim Namen rufen. (Eine Deklaration mit
+    // angehängten Klammern ist kein Aufruf, sondern ein Syntaxfehler.)
+    const helfer = [istZahl, punkt, laenge, schnitteLesen, ansichtenLesen]
+        .map(f => f.toString())
+        .join("\n\n");
+
+    return `
+        importScripts(${JSON.stringify(RHINO_JS)});
+
+        ${"$"}{helfer}
+
+        // Der Worker läuft unter einer blob:-Adresse. rhino3dm sucht
+        // seine .wasm-Datei sonst relativ dazu und scheitert mit
+        // "Invalid URL" - locateFile sagt ihm, wo sie wirklich liegt.
+        const bereit = rhino3dm({ locateFile: (name) => ${JSON.stringify(RHINO_BASIS)} + name });
+
+        self.onmessage = async (nachricht) => {
+
+            const puffer = nachricht.data;
+            let doc = null;
+
+            try {
+
+                const rhino = await bereit;
+
+                doc = rhino.File3dm.fromByteArray(new Uint8Array(puffer));
+
+                const schnitte = schnitteLesen(rhino, doc);
+                const ansichten = ansichtenLesen(doc);
+
+                self.postMessage({ schnitte, ansichten, puffer }, [puffer]);
+
+            } catch (fehler) {
+
+                self.postMessage({ fehler: String(fehler), puffer }, [puffer]);
+
+            } finally {
+
+                doc?.delete?.();
+
+            }
+
+        };
+    `.replace("${helfer}", helfer);
+
+}
+
 /**
  * Liest Schnittebenen und gespeicherte Ansichten aus einer
  * .3dm-Datei.
@@ -72,35 +122,43 @@ function laenge(v) {
  */
 export async function zusatzLesen(arrayBuffer) {
 
-    let rhino;
-
-    try {
-        rhino = await rhinoLaden();
-    } catch (fehler) {
-        console.warn("rhino3dm für die Zusatzangaben nicht ladbar:", fehler);
-        return { schnitte: [], ansichten: [] };
-    }
-
-    let doc = null;
+    const quelle = URL.createObjectURL(new Blob([workerQuelle()], { type: "text/javascript" }));
+    const worker = new Worker(quelle);
 
     try {
 
-        doc = rhino.File3dm.fromByteArray(new Uint8Array(arrayBuffer));
+        const antwort = await new Promise((fertig, scheitern) => {
+
+            worker.onmessage = nachricht => fertig(nachricht.data);
+            worker.onerror = fehler => scheitern(new Error(fehler.message || "Worker-Fehler"));
+
+            worker.postMessage(arrayBuffer, [arrayBuffer]);
+
+        });
+
+        if (antwort.fehler) {
+            console.warn("Zusatzangaben nicht lesbar:", antwort.fehler);
+        }
 
         return {
-            schnitte: schnitteLesen(rhino, doc),
-            ansichten: ansichtenLesen(doc)
+            schnitte: antwort.schnitte || [],
+            ansichten: antwort.ansichten || [],
+            puffer: antwort.puffer
         };
 
     } catch (fehler) {
 
-        console.warn("Zusatzangaben nicht lesbar:", fehler);
-        return { schnitte: [], ansichten: [] };
+        // Ohne Zusatzangaben lässt sich das Modell trotzdem anschauen -
+        // aber der Puffer ist dann im Worker geblieben und das Modell
+        // nicht mehr ladbar. Deshalb weitergeben, nicht verschlucken.
+        console.warn("Zusatz-Worker gescheitert:", fehler);
+        throw fehler;
 
     } finally {
 
-        // Ohne das bliebe die Datei im WebAssembly-Speicher liegen.
-        doc?.delete?.();
+        // Hier geht der WebAssembly-Speicher wirklich zurück.
+        worker.terminate();
+        URL.revokeObjectURL(quelle);
 
     }
 
