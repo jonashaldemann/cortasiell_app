@@ -1,1 +1,0 @@
-die ganze App auf die Nextcloud schieben, siehe buero-app. Hauptordner statt Buero/.... cortasiell_app/
