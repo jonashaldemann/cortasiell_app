@@ -263,7 +263,8 @@ function init() {
         betrachter?.punktgroesseSetzen(Number(event.target.value));
     });
 
-    objektmenueAnmelden();
+    auswahlAnmelden();
+    schnittReglerAnmelden();
 
     window.addEventListener("popstate", verlaufBeachten);
 
@@ -471,7 +472,8 @@ async function betrachterZeigen(m) {
     document.getElementById("btAnsichten").classList.add("hidden");
     document.getElementById("btSchnitte").classList.add("hidden");
     document.getElementById("btWiederZeigen").classList.add("hidden");
-    menueSchliessen();
+    document.getElementById("btSchnittRegler").classList.add("hidden");
+    auswahlAufheben();
 
     ladenZeigen("Betrachter wird vorbereitet…");
 
@@ -810,6 +812,7 @@ function schnitteLeisteBauen(ausDatei) {
             }
 
             kasten.querySelector("#btSchnittDrehen").classList.toggle("hidden", !gewaehlterSchnitt);
+            schnittReglerZeigen(gewaehlterSchnitt);
 
         });
 
@@ -822,6 +825,7 @@ function schnitteLeisteBauen(ausDatei) {
         }
 
         gewaehlterSchnitt.umgedreht = !gewaehlterSchnitt.umgedreht;
+        gewaehlterSchnitt.versatz = schnittVersatz(Number(document.getElementById("btSchnittPos").value));
         betrachter.schnittSetzen(gewaehlterSchnitt);
 
     });
@@ -902,71 +906,68 @@ async function vorschauSichern(m, meine) {
 
 }
 
-// --- Einzelne Objekte ausblenden ---
+// --- Objekte auswählen und ausblenden ---
 //
-// Rechtsklick auf ein Objekt öffnet ein kleines Menü. Heikel ist nur
-// die Abgrenzung zum Verschieben: OrbitControls verschiebt die Ansicht
-// mit gedrückter rechter Maustaste. Deshalb zählt als Klick nur, wer
-// den Zeiger dabei praktisch nicht bewegt hat.
+// Linksklick wählt aus. Rechts bleibt dem Verschieben vorbehalten -
+// OrbitControls verschiebt die Ansicht damit, eine zweite Bedeutung
+// auf derselben Taste wäre immer ein Ratespiel.
+//
+// Als Klick zählt nur, wer den Zeiger dabei praktisch nicht bewegt
+// hat; sonst war es ein Drehen und es soll nichts ausgewählt werden.
 
 const ZIEH_SCHWELLE = 5; // Bildpunkte
 
 let zeigerStart = null;
-let angetipptes = null;
+let ausgewaehltes = null;
 
-function objektmenueAnmelden() {
+function auswahlAnmelden() {
 
     const buehne = document.getElementById("btBuehne");
-    const menue = document.getElementById("btMenue");
 
     buehne.addEventListener("pointerdown", event => {
-        zeigerStart = { x: event.clientX, y: event.clientY };
-        menueSchliessen();
+        zeigerStart = event.button === 0 ? { x: event.clientX, y: event.clientY } : null;
     });
 
-    buehne.addEventListener("contextmenu", event => {
+    buehne.addEventListener("pointerup", event => {
 
-        const gezogen = zeigerStart
-            && Math.hypot(event.clientX - zeigerStart.x, event.clientY - zeigerStart.y) > ZIEH_SCHWELLE;
-
-        if (gezogen || !betrachter) {
-            return; // war ein Verschieben, nicht ein Klick
+        if (event.button !== 0 || !zeigerStart || !betrachter) {
+            return;
         }
 
-        event.preventDefault();
+        const gezogen = Math.hypot(event.clientX - zeigerStart.x, event.clientY - zeigerStart.y) > ZIEH_SCHWELLE;
+
+        zeigerStart = null;
+
+        if (gezogen) {
+            return; // war ein Drehen
+        }
 
         const treffer = betrachter.objektBeiZeiger(event.clientX, event.clientY);
 
         if (!treffer) {
-            menueSchliessen();
+            auswahlAufheben();
             return;
         }
 
-        angetipptes = treffer.objekt;
-
-        document.getElementById("btMenueName").textContent = treffer.name;
-        menue.classList.remove("hidden");
-
-        // Innerhalb der Bühne halten, damit das Menü am rechten oder
-        // unteren Rand nicht abgeschnitten wird.
-        const feld = buehne.getBoundingClientRect();
-
-        menue.style.left = Math.max(0, Math.min(event.clientX - feld.left, feld.width - menue.offsetWidth - 8)) + "px";
-        menue.style.top = Math.max(0, Math.min(event.clientY - feld.top, feld.height - menue.offsetHeight - 8)) + "px";
+        ausgewaehltes = treffer;
+        betrachter.auswaehlen(treffer.objekt, treffer.punkt);
+        auswahlAnzeigen();
 
     });
 
     document.getElementById("btAusblenden").addEventListener("click", () => {
-        betrachter?.objektVerstecken(angetipptes);
-        menueSchliessen();
+        betrachter?.objektVerstecken(ausgewaehltes?.objekt);
+        auswahlAufheben();
         wiederZeigenNachfuehren();
     });
 
     document.getElementById("btNurDieses").addEventListener("click", () => {
-        betrachter?.nurDiesesZeigen(angetipptes);
-        menueSchliessen();
+        betrachter?.nurDiesesZeigen(ausgewaehltes?.objekt);
+        auswahlAnzeigen();
         wiederZeigenNachfuehren();
     });
+
+    document.getElementById("btAuswahlWeg").addEventListener("click", auswahlAufheben);
 
     document.getElementById("btWiederZeigen").addEventListener("click", () => {
         betrachter?.wiederZeigen();
@@ -975,14 +976,25 @@ function objektmenueAnmelden() {
 
     document.addEventListener("keydown", event => {
         if (event.key === "Escape") {
-            menueSchliessen();
+            auswahlAufheben();
         }
     });
 
 }
 
-function menueSchliessen() {
-    document.getElementById("btMenue").classList.add("hidden");
+function auswahlAnzeigen() {
+
+    document.getElementById("btAuswahlName").textContent = ausgewaehltes?.name || "";
+    document.getElementById("btAuswahl").classList.toggle("hidden", !ausgewaehltes);
+
+}
+
+function auswahlAufheben() {
+
+    ausgewaehltes = null;
+    betrachter?.auswahlAufheben();
+    auswahlAnzeigen();
+
 }
 
 function wiederZeigenNachfuehren() {
@@ -994,6 +1006,58 @@ function wiederZeigenNachfuehren() {
     knopf.textContent = anzahl === 1
         ? "1 ausgeblendetes Objekt wieder zeigen"
         : `${formatAnzahl(anzahl)} ausgeblendete Objekte wieder zeigen`;
+
+}
+
+// --- Schnitt verschieben ---
+//
+// Null ist die Lage, die in der Rhino-Datei steht; der Regler
+// verschiebt von dort aus vor und zurück. Er startet deshalb in der
+// Mitte, nicht am Rand.
+
+let schnittVon = 0;
+let schnittBis = 0;
+
+function schnittReglerAnmelden() {
+
+    document.getElementById("btSchnittPos").addEventListener("input", event => {
+
+        const versatz = schnittVersatz(Number(event.target.value));
+
+        betrachter?.schnittNachfuehren(versatz);
+        document.getElementById("btSchnittWert").textContent = versatz.toLocaleString("de-CH", { maximumFractionDigits: 1 });
+
+    });
+
+}
+
+// Der Regler läuft von 0 bis 1000 und hat die 0 des Modells bei 500.
+function schnittVersatz(reglerwert) {
+
+    const anteil = (reglerwert - 500) / 500;
+
+    return anteil >= 0 ? anteil * schnittBis : -anteil * schnittVon;
+
+}
+
+function schnittReglerZeigen(angabe) {
+
+    const regler = document.getElementById("btSchnittRegler");
+
+    if (!angabe || !betrachter) {
+        regler.classList.add("hidden");
+        return;
+    }
+
+    const bereich = betrachter.schnittBereich(angabe);
+
+    schnittVon = bereich.von;
+    schnittBis = bereich.bis;
+
+    document.getElementById("btSchnittPos").value = "500";
+    document.getElementById("btSchnittWert").textContent = "0";
+
+    regler.classList.remove("hidden");
 
 }
 

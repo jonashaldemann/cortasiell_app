@@ -144,11 +144,12 @@
                 Reihenfolge stehen im Dateinamen – «01_rustico-bestand.3dm»
                 wird zu «Rustico Bestand», die Zahl sortiert nur.
                 <br><br>
-                Im Betrachter lassen sich <b>einzelne Objekte ausblenden</b>:
-                mit der rechten Maustaste darauf klicken, dann «Ausblenden»
-                oder «Nur dieses zeigen». Unten links erscheint ein Knopf,
-                der alles wieder herholt. Rechts gedrückt halten und ziehen
-                verschiebt weiterhin die Ansicht.
+                <b>Ein Klick auf ein Objekt</b> wählt es aus: ein Rahmen
+                zeigt, was getroffen wurde, und der Dreh- und Zoompunkt
+                wandert dorthin – erst damit lässt sich nah an ein
+                einzelnes Objekt heranfahren. Unten erscheinen dann
+                «Ausblenden» und «Nur dieses». Ein Klick ins Leere hebt
+                die Auswahl wieder auf.
             </p>
         </div>
     </div>
@@ -312,12 +313,6 @@
 
             <div class="bt-ebenen hidden" id="btEbenen"></div>
 
-            <!-- Kleines Menü beim Rechtsklick auf ein Objekt. -->
-            <div class="bt-menue hidden" id="btMenue">
-                <p class="bt-menue-name" id="btMenueName"></p>
-                <button type="button" id="btAusblenden">Ausblenden</button>
-                <button type="button" id="btNurDieses">Nur dieses zeigen</button>
-            </div>
 
             <!-- Leiste am rechten Rand: oben die gespeicherten
                  Ansichten als Bildchen, darunter die Schnittebenen.
@@ -329,6 +324,21 @@
             </div>
 
             <div class="bt-fuss">
+
+                <!-- Erscheint, sobald ein Objekt angeklickt wurde. -->
+                <div class="bt-feld hidden" id="btAuswahl">
+                    <span class="bt-auswahl-name" id="btAuswahlName"></span>
+                    <button type="button" class="bt-textknopf" id="btAusblenden">Ausblenden</button>
+                    <button type="button" class="bt-textknopf" id="btNurDieses">Nur dieses</button>
+                    <button type="button" class="bt-textknopf" id="btAuswahlWeg">✕</button>
+                </div>
+
+                <!-- Erscheint, sobald ein Schnitt gewählt ist. -->
+                <label class="bt-feld hidden" id="btSchnittRegler">
+                    <span>Schnitt schieben</span>
+                    <input type="range" id="btSchnittPos" min="0" max="1000" value="500">
+                    <span class="bt-wert" id="btSchnittWert">0</span>
+                </label>
 
                 <button type="button" class="bt-feld bt-zeigen hidden" id="btWiederZeigen"></button>
 

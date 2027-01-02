@@ -367,52 +367,44 @@ body.betrachter-offen {
     color: var(--text);
 }
 
-/* --- Menü beim Rechtsklick auf ein Objekt --- */
-
-.bt-menue {
-    position: absolute;
-    z-index: 2;
-    min-width: 150px;
-    padding: 8px;
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-karte);
-    box-shadow: 0 6px 20px var(--overlay);
-}
-
-.bt-menue-name {
-    font-family: var(--font-regular);
-    font-size: 11px;
-    color: var(--text-leise);
-    margin: 0 0 6px;
-    padding: 0 6px;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    max-width: 210px;
-}
-
-.bt-menue button {
-    display: block;
-    width: 100%;
-    min-height: 0;
-    padding: 6px 8px;
-    font-size: 13px;
-    text-align: left;
-    justify-content: flex-start;
-    background: none;
-    border: none;
-    border-radius: 4px;
-}
-
-.bt-menue button:hover {
-    background: var(--surface-2);
-}
-
 /* "Wieder zeigen" steht bei den übrigen Bedienfeldern im Bild. */
 .bt-zeigen {
     font-size: 12px;
     cursor: pointer;
+}
+
+/* Name des ausgewählten Objekts, davor in der Pille. */
+.bt-auswahl-name {
+    max-width: 200px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--text);
+}
+
+/* Schlichter Textknopf in einer Pille ("Ausblenden", "Nur dieses"). */
+.bt-textknopf {
+    min-height: 0;
+    padding: 3px 10px;
+    font-family: var(--font-regular);
+    font-size: 11.5px;
+    color: var(--text-muted);
+    background: var(--surface-2);
+    border: none;
+    border-radius: 999px;
+}
+
+.bt-textknopf:hover {
+    background: var(--border);
+    color: var(--text);
+}
+
+/* Zahl neben dem Schnittregler. */
+.bt-wert {
+    min-width: 42px;
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+    color: var(--text);
 }
 
 /* --- Fusszeile im Bild: Punktgrösse links, Angaben rechts --- */

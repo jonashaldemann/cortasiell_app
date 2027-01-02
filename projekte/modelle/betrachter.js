@@ -284,6 +284,13 @@ export function betrachterErzeugen(buehne) {
     // Ebene einschaltet.
     const versteckt = new Set();
 
+    // Rahmen um das ausgewählte Objekt. Ein eigener Helfer statt einer
+    // Änderung am Material: der Leser fasst gleiche Materialien
+    // zusammen, ein eingefärbtes Material würde also auch andere
+    // Objekte einfärben.
+    let auswahlrahmen = null;
+    let ausgewaehltes = null;
+
     let gitter = null;
     let modell = null;
     let radius = 1;
@@ -472,6 +479,7 @@ export function betrachterErzeugen(buehne) {
         flug = null;
         schnitt = null;
         versteckt.clear();
+        auswahlAufheben();
 
     }
 
@@ -775,7 +783,7 @@ export function betrachterErzeugen(buehne) {
         schnitt = angabe;
 
         if (angabe) {
-            schnittNachfuehren();
+            schnittNachfuehren(angabe.versatz || 0);
         }
 
         // Die Zahl der Ebenen steht im Shader - sie zu ändern verlangt
@@ -813,7 +821,7 @@ export function betrachterErzeugen(buehne) {
     // Die Ebene liegt genau dort, wo sie in der Rhino-Datei steht -
     // nur um dieselbe Strecke verschoben wie das Modell selbst, das ja
     // um seine Mitte zum Ursprung gerückt wurde.
-    function schnittNachfuehren() {
+    function schnittNachfuehren(versatz = 0) {
 
         if (!schnitt) {
             return;
@@ -831,6 +839,11 @@ export function betrachterErzeugen(buehne) {
             .sub(mitte);
 
         schnittEbene.setFromNormalAndCoplanarPoint(richtung, punkt);
+
+        // Verschieben entlang der Normalen. Die Richtung ist oben
+        // schon gedreht, wenn "andere Seite" gilt - der Regler soll
+        // aber in beiden Fällen gleich herum laufen.
+        schnittEbene.constant -= versatz * (schnitt.umgedreht ? -1 : 1);
 
     }
 
@@ -898,6 +911,104 @@ export function betrachterErzeugen(buehne) {
     }
 
 
+
+    // --- Auswahl ---
+    //
+    // Ein Klick wählt ein Objekt aus: ein Rahmen zeigt, was getroffen
+    // wurde, und der Dreh- und Zoompunkt wandert dorthin. Letzteres
+    // ist nicht Zierde - OrbitControls nähert sich dem Drehpunkt in
+    // immer kleineren Schritten, und wenn der irgendwo in der Mitte
+    // des Modells liegt, kommt man an ein Objekt am Rand mit dem Rad
+    // praktisch nicht mehr heran.
+
+    function auswaehlen(knoten, punkt) {
+
+        auswahlAufheben();
+
+        if (!knoten) {
+            return;
+        }
+
+        ausgewaehltes = knoten;
+
+        auswahlrahmen = new THREE.BoxHelper(knoten, paletteFarbe("--text", "#26302b"));
+        auswahlrahmen.material.depthTest = false;
+        auswahlrahmen.material.transparent = true;
+        auswahlrahmen.material.opacity = 0.9;
+        auswahlrahmen.renderOrder = 1;
+        szene.add(auswahlrahmen);
+
+        if (punkt) {
+            drehpunktSetzen(punkt);
+        }
+
+    }
+
+    function auswahlAufheben() {
+
+        ausgewaehltes = null;
+
+        if (!auswahlrahmen) {
+            return;
+        }
+
+        szene.remove(auswahlrahmen);
+        auswahlrahmen.geometry.dispose();
+        auswahlrahmen.material.dispose();
+        auswahlrahmen = null;
+
+    }
+
+    // Den Drehpunkt auf einen Punkt legen und die Kamera so
+    // mitnehmen, dass Blickrichtung und Abstand bleiben - der
+    // angeklickte Ort rückt dabei in die Mitte.
+    function drehpunktSetzen(punkt) {
+
+        const abstand = kamera.position.distanceTo(steuerung.target);
+        const richtung = kamera.position.clone().sub(steuerung.target).normalize();
+
+        flugStarten(punkt.clone().add(richtung.multiplyScalar(abstand)), punkt.clone());
+
+    }
+
+    // --- Wie weit sich ein Schnitt verschieben lässt ---
+    //
+    // So weit, wie das Modell in Richtung der Normalen reicht. Damit
+    // spannt ein Regler genau über das Modell und nicht ins Leere.
+    // Null ist dabei immer die Lage, die in der Datei steht.
+
+    function schnittBereich(angabe) {
+
+        if (!kasten) {
+            return { von: -radius, bis: radius };
+        }
+
+        const richtung = new THREE.Vector3(angabe.normale.x, angabe.normale.y, angabe.normale.z).normalize();
+        const punkt = new THREE.Vector3(angabe.ursprung.x, angabe.ursprung.y, angabe.ursprung.z).sub(mitte);
+        const amUrsprung = richtung.dot(punkt);
+
+        let kleinste = Infinity;
+        let groesste = -Infinity;
+
+        for (let i = 0; i < 8; i += 1) {
+
+            const ecke = new THREE.Vector3(
+                i & 1 ? kasten.max.x : kasten.min.x,
+                i & 2 ? kasten.max.y : kasten.min.y,
+                i & 4 ? kasten.max.z : kasten.min.z
+            );
+
+            const wert = richtung.dot(ecke) - amUrsprung;
+
+            kleinste = Math.min(kleinste, wert);
+            groesste = Math.max(groesste, wert);
+
+        }
+
+        return { von: kleinste, bis: groesste };
+
+    }
+
     // --- Einzelne Objekte anfassen ---
     //
     // Welches Objekt liegt an dieser Stelle des Bildes? Gesucht wird
@@ -939,6 +1050,7 @@ export function betrachterErzeugen(buehne) {
 
             return {
                 objekt: t.object,
+                punkt: t.point.clone(), // für den Drehpunkt
                 name: t.object.name
                     || t.object.userData?.attributes?.name
                     || beschreibung(t.object)
@@ -972,6 +1084,10 @@ export function betrachterErzeugen(buehne) {
 
         knoten.visible = false;
         versteckt.add(knoten);
+
+        if (knoten === ausgewaehltes) {
+            auswahlAufheben();
+        }
 
     }
 
@@ -1028,6 +1144,10 @@ export function betrachterErzeugen(buehne) {
         punktgroesseSetzen,
         ebeneSetzen,
         schnittSetzen,
+        schnittNachfuehren,
+        schnittBereich,
+        auswaehlen,
+        auswahlAufheben,
         objektBeiZeiger,
         objektVerstecken,
         nurDiesesZeigen,
